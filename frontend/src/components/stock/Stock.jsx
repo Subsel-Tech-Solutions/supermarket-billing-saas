@@ -1,5 +1,6 @@
 // src/components/stock/Stock.jsx
 import React, { useState, useEffect, useCallback } from "react";
+import ReactDOM from "react-dom";
 import { productAPI, reportAPI } from "../../services/api";
 import { formatCurrency, formatQty, formatDateTime, getErrorMessage, debounce, num, getStockBadge, numericOnly, blockNonNumericKeys, escapeHtml } from "../../utils/helpers";
 import { useSettings } from "../../context/SettingsContext";
@@ -37,6 +38,10 @@ import {
   Download,
   History,
   Sliders,
+  SlidersHorizontal,
+  Search,
+  Clock,
+  AlertTriangle,
   Minus,
 } from "lucide-react";
 import jsPDF from "jspdf";
@@ -784,8 +789,23 @@ export default function Stock() {
   const [deleting, setDeleting] = useState(false);
   const [printMode, setPrintMode] = useState(false);
   const [printSelections, setPrintSelections] = useState({}); // { productId: copies }
+  const [filterOpen, setFilterOpen] = useState(false);
   const productLimit = shop?.limits?.maxProducts || 0;
   const overProductLimit = productLimit > 0 && summary?.count > productLimit;
+
+  useEffect(() => {
+    if (!filterOpen) return undefined;
+    const onKey = (e) => {
+      if (e.key === "Escape") setFilterOpen(false);
+    };
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [filterOpen]);
 
   const bumpCopies = (id, delta) =>
     setPrintSelections((prev) => {
@@ -1204,32 +1224,249 @@ export default function Stock() {
           <MiniStat label="Out of stock" value={summary.outOfStock} tone={summary.outOfStock ? "danger" : undefined} />
         </div>
       )}
-      {/* Search takes the row and the five filters scroll sideways rather than wrapping
-          into a three-line block of buttons on a phone. */}
-      <div className="row-wrap" style={{ marginBottom: 16 }}>
-        <SearchInput value={search} onChange={handleSearch} placeholder="Search by name, barcode, brand or category…" style={{ maxWidth: 360 }} className="grow" />
-        <div className="chip-row">
-          {[
-            ["", "All"],
-            ["low", "Low stock"],
-            ["out", "Out of stock"],
-            ["expiring", "Expiring soon"],
-            ["expired", "Expired"],
-          ].map(([v, l]) => (
-            <button
-              key={v || "all"}
-              className={status === v ? "btn-primary" : "btn-ghost"}
-              style={{ padding: "7px 12px" }}
-              onClick={() => {
-                setPage(1);
-                setStatus(v);
-              }}
-            >
-              {l}
-            </button>
-          ))}
-        </div>
-      </div>
+      {/* Search box with filter icon beside it + popup filter dialog */}
+      {(() => {
+        const STOCK_FILTERS = [
+          { value: "", label: "All", desc: "Show all active products", count: summary?.count ?? total, icon: Package },
+          { value: "low", label: "Low stock", desc: "At or below reorder level", count: summary?.lowStock, icon: AlertTriangle },
+          { value: "out", label: "Out of stock", desc: "Zero quantity remaining", count: summary?.outOfStock, icon: AlertCircle },
+          { value: "expiring", label: "Expiring soon", desc: "Expiring within alert window", icon: Clock },
+          { value: "expired", label: "Expired", desc: "Past expiry date", icon: AlertCircle },
+        ];
+        const activeFilterObj = STOCK_FILTERS.find((f) => f.value === status) || STOCK_FILTERS[0];
+
+        return (
+          <>
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-4">
+              {/* Mobile & Desktop unified Search + Filter icon row */}
+              <div
+                className="rounded-2xl p-2.5 flex items-center gap-2 min-w-0 md:flex-1 md:max-w-md"
+                style={{
+                  background: "var(--bg-card)",
+                  border: "1px solid var(--border)",
+                  boxShadow: "var(--shadow)",
+                }}
+              >
+                <div
+                  className="relative flex-1 min-w-0 flex items-center h-11 rounded-xl px-3 gap-2"
+                  style={{ background: "var(--bg-secondary)", border: "1px solid var(--border)" }}
+                >
+                  <Search size={16} style={{ color: "var(--text-muted)", flexShrink: 0 }} />
+                  <input
+                    type="text"
+                    value={search}
+                    onChange={(e) => handleSearch(e.target.value)}
+                    placeholder="Search name, barcode, category..."
+                    aria-label="Search products"
+                    className="w-full min-w-0 bg-transparent border-0 outline-none text-[14px]"
+                    style={{ color: "var(--text-primary)" }}
+                  />
+                  {search && (
+                    <button
+                      type="button"
+                      aria-label="Clear search"
+                      onClick={() => handleSearch("")}
+                      className="w-6 h-6 rounded-full flex items-center justify-center bg-transparent border-0 cursor-pointer shrink-0"
+                      style={{ color: "var(--text-muted)" }}
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setFilterOpen(true)}
+                  aria-label="Filter stock"
+                  aria-expanded={filterOpen}
+                  className="relative w-11 h-11 rounded-xl flex items-center justify-center cursor-pointer active:scale-95 transition-transform shrink-0"
+                  style={{
+                    background: status ? "var(--espresso, #2a2118)" : "var(--bg-secondary)",
+                    color: status ? "#ffffff" : "var(--text-secondary)",
+                    border: "1px solid var(--border)",
+                  }}
+                >
+                  <SlidersHorizontal size={18} />
+                  {status && (
+                    <span
+                      className="absolute -top-1 -right-1 w-4 h-4 rounded-full text-[10px] font-bold flex items-center justify-center"
+                      style={{ background: "var(--accent)", color: "#ffffff" }}
+                    >
+                      1
+                    </span>
+                  )}
+                </button>
+              </div>
+
+              {/* Active filter pill on mobile when a filter is applied */}
+              {status && (
+                <div className="flex md:hidden items-center gap-2 -mt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPage(1);
+                      setStatus("");
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[12px] font-semibold border-0 cursor-pointer"
+                    style={{ background: "var(--espresso, #2a2118)", color: "#fffdf9", whiteSpace: "nowrap" }}
+                  >
+                    <span>Filter: {activeFilterObj.label}</span>
+                    <X size={13} />
+                  </button>
+                </div>
+              )}
+
+              {/* Desktop inline chips beside the search/filter bar */}
+              <div className="hidden md:flex items-center gap-1.5 flex-wrap">
+                {STOCK_FILTERS.map((f) => (
+                  <button
+                    key={f.value || "all"}
+                    type="button"
+                    className={status === f.value ? "btn-primary" : "btn-ghost"}
+                    style={{ padding: "7px 12px", whiteSpace: "nowrap" }}
+                    onClick={() => {
+                      setPage(1);
+                      setStatus(f.value);
+                    }}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {filterOpen &&
+              ReactDOM.createPortal(
+                <div className="fixed inset-0 flex items-end md:items-center justify-center" style={{ zIndex: 9999 }}>
+                  <div
+                    className="absolute inset-0 backdrop-blur-sm"
+                    style={{ background: "rgba(29, 23, 17, 0.45)" }}
+                    onClick={() => setFilterOpen(false)}
+                  />
+                  <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Filter Stock"
+                    className="relative z-10 w-full max-w-md mx-auto rounded-t-[24px] md:rounded-2xl shadow-2xl flex flex-col max-h-[85dvh] overflow-hidden"
+                    style={{ background: "var(--bg-card)", borderTop: "1px solid var(--border)" }}
+                  >
+                    <div className="w-full flex justify-center pt-3 pb-1 md:hidden">
+                      <div className="w-10 h-1 rounded-full" style={{ background: "var(--border-strong)" }} />
+                    </div>
+                    <div className="h-14 px-4 flex items-center justify-between shrink-0" style={{ borderBottom: "1px solid var(--border)" }}>
+                      <div className="flex items-center gap-2">
+                        <SlidersHorizontal size={18} style={{ color: "var(--accent-dark)" }} />
+                        <h2 className="text-[17px] font-bold" style={{ fontFamily: "inherit", color: "var(--text-primary)" }}>
+                          Filter Stock
+                        </h2>
+                      </div>
+                      <button
+                        type="button"
+                        aria-label="Close stock filters"
+                        onClick={() => setFilterOpen(false)}
+                        className="w-9 h-9 rounded-full flex items-center justify-center border-0 cursor-pointer"
+                        style={{ background: "var(--bg-sunken)", color: "var(--text-primary)" }}
+                      >
+                        <X size={18} />
+                      </button>
+                    </div>
+
+                    <div className="p-4 overflow-y-auto space-y-2">
+                      {STOCK_FILTERS.map((f) => {
+                        const selected = status === f.value;
+                        const Icon = f.icon;
+                        return (
+                          <button
+                            key={f.value || "all"}
+                            type="button"
+                            onClick={() => {
+                              setPage(1);
+                              setStatus(f.value);
+                              setFilterOpen(false);
+                            }}
+                            className="w-full p-3.5 rounded-xl flex items-center justify-between gap-3 text-left border-0 cursor-pointer transition-colors"
+                            style={{
+                              background: selected ? "var(--espresso, #2a2118)" : "var(--bg-secondary)",
+                              color: selected ? "#fffdf9" : "var(--text-primary)",
+                            }}
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div
+                                className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
+                                style={{
+                                  background: selected ? "rgba(255,255,255,0.14)" : "var(--bg-sunken)",
+                                  color: selected ? "var(--accent, #bf9c5a)" : "var(--accent-dark)",
+                                }}
+                              >
+                                <Icon size={17} />
+                              </div>
+                              <div className="min-w-0">
+                                <span className="text-[14.5px] font-semibold block truncate">{f.label}</span>
+                                <span
+                                  className="text-[12px] block truncate"
+                                  style={{ color: selected ? "rgba(255,253,249,0.72)" : "var(--text-muted)" }}
+                                >
+                                  {f.desc}
+                                </span>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              {f.count !== undefined && f.count !== null && (
+                                <span
+                                  className="px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums"
+                                  style={{
+                                    background: selected ? "rgba(255,255,255,0.2)" : "var(--bg-sunken)",
+                                    color: selected ? "#fffdf9" : "var(--accent-dark)",
+                                  }}
+                                >
+                                  {f.count}
+                                </span>
+                              )}
+                              {selected && <Check size={17} />}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div
+                      className="p-4 flex gap-3 items-center shrink-0"
+                      style={{
+                        borderTop: "1px solid var(--border)",
+                        background: "var(--bg-card)",
+                        paddingBottom: "calc(16px + env(safe-area-inset-bottom, 0px))",
+                      }}
+                    >
+                      {status && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPage(1);
+                            setStatus("");
+                            setFilterOpen(false);
+                          }}
+                          className="w-1/3 h-11 rounded-xl font-semibold text-[14px] border-0 cursor-pointer"
+                          style={{ background: "var(--bg-sunken)", color: "var(--text-secondary)" }}
+                        >
+                          Reset
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setFilterOpen(false)}
+                        className="flex-1 h-11 rounded-xl font-semibold text-[14.5px] border-0 cursor-pointer"
+                        style={{ background: "var(--espresso, #2a2118)", color: "#fffdf9" }}
+                      >
+                        Close
+                      </button>
+                    </div>
+                  </div>
+                </div>,
+                document.body,
+              )}
+          </>
+        );
+      })()}
 
       <div className="card" style={{ overflow: "hidden" }}>
         {loading ? (

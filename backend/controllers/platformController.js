@@ -17,6 +17,9 @@ const getPublicSettings = asyncHandler(async (req, res) => {
       defaultThemeMode: p.defaultThemeMode,
       defaultAccentColor: p.defaultAccentColor,
       currencySymbol: p.currencySymbol,
+      uiFont: p.uiFont,
+      receiptFont: p.receiptFont,
+      enforceTabularNums: p.enforceTabularNums,
       plans: Object.fromEntries(
         Object.entries(p.plans).map(([k, v]) => [k, { label: v.label, price: v.price, maxUsers: v.maxUsers, maxProducts: v.maxProducts }]),
       ),

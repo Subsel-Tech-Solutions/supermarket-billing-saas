@@ -486,35 +486,63 @@
   right: 0;
   bottom: 0;
   z-index: 55;
-  height: 68px;
+  height: calc(64px + env(safe-area-inset-bottom, 0px));
   grid-template-columns: repeat(5, minmax(0, 1fr));
   align-items: center;
-  padding: 6px 6px 5px;
-  background: var(--bg-card);
-  border-top: 1px solid var(--border);
-  box-shadow: 0 -8px 24px rgba(26, 23, 20, 0.06);
+  padding: 4px 4px env(safe-area-inset-bottom, 4px);
+  background: rgba(253, 249, 243, 0.92);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-top: 1px solid rgba(208, 196, 188, 0.35);
+  box-shadow: 0 -4px 16px rgba(42, 33, 24, 0.06);
 }
 .admin-mobile-bottom-nav a,
 .admin-mobile-bottom-nav button {
+  position: relative;
   min-width: 0;
-  height: 54px;
+  height: 52px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 3px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 10px;
   background: transparent;
-  color: var(--text-muted);
+  color: #4d453f;
   text-decoration: none;
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 600;
+  letter-spacing: 0.02em;
   cursor: pointer;
+  transition: color 0.15s ease;
 }
 .admin-mobile-bottom-nav a.active {
-  color: var(--accent-dark);
-  background: rgba(var(--accent-rgb), 0.1);
+  color: #785a00;
+  background: transparent;
+}
+.admin-mobile-bottom-nav a.active::after {
+  content: "";
+  position: absolute;
+  bottom: 2px;
+  width: 20px;
+  height: 2px;
+  border-radius: 9999px;
+  background: var(--accent-dark, #785a00);
+}
+:root[data-theme="dark"] .admin-mobile-bottom-nav {
+  background: rgba(30, 27, 22, 0.94);
+  border-top-color: var(--border);
+}
+:root[data-theme="dark"] .admin-mobile-bottom-nav a,
+:root[data-theme="dark"] .admin-mobile-bottom-nav button {
+  color: var(--text-muted);
+}
+:root[data-theme="dark"] .admin-mobile-bottom-nav a.active {
+  color: var(--accent);
+}
+.admin-mobile-header {
+  display: none;
 }
 .desktop-sidebar {
   display: block;
@@ -532,12 +560,18 @@
 
 @media (max-width: 860px) {
   :root {
-    --page-pad-x: 20px;
-    --page-pad-y: 20px;
-    /* The mobile menu button is fixed at the top-left; give content room for it */
-    --mobile-bar: 46px;
+    --page-pad-x: 16px;
+    --page-pad-y: 16px;
+    /* Room for the fixed 64px mobile header */
+    --mobile-bar: calc(64px + env(safe-area-inset-top, 0px));
+  }
+  .page-content {
+    padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
   }
   .mobile-nav-bar {
+    display: flex;
+  }
+  .admin-mobile-header {
     display: flex;
   }
   .mobile-nav-layer {
@@ -856,26 +890,24 @@
     overflow: visible;
   }
   .billing-main {
-    /* Leave room for the fixed summary bar */
-    padding-bottom: calc(var(--cart-bar) + 24px);
+    padding-bottom: calc(156px + env(safe-area-inset-bottom, 0px));
   }
 
-  /* Cart becomes a bottom sheet, only present when opened */
+  /* Cart becomes a full-height bottom sheet (~92% viewport), only present when opened */
   .billing-cart {
     position: fixed;
     left: 0;
     right: 0;
     bottom: 0;
     width: 100%;
-    max-height: 86dvh;
+    max-height: 92dvh;
     border-left: none;
     border-top: 1px solid var(--border);
-    border-radius: 18px 18px 0 0;
-    box-shadow: 0 -10px 44px rgba(0, 0, 0, 0.22);
-    z-index: 45;
+    border-radius: 24px 24px 0 0;
+    box-shadow: 0 -10px 44px rgba(29, 23, 17, 0.28);
+    z-index: 62;
     transform: translateY(100%);
-    transition: transform 0.26s cubic-bezier(0.16, 1, 0.3, 1);
-    /* Respect the home-bar area on iOS */
+    transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }
   .billing-cart.open {
@@ -887,26 +919,28 @@
   .billing-cart-backdrop {
     position: fixed;
     inset: 0;
-    z-index: 44;
-    background: var(--overlay);
-    backdrop-filter: blur(3px);
+    z-index: 61;
+    background: rgba(29, 23, 17, 0.58);
+    backdrop-filter: blur(4px);
   }
 
-  /* Pinned summary: item count + total + a button that opens the sheet */
+  /* Floating espresso pill cart bar anchored above the bottom nav */
   .billing-bar {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     gap: 12px;
     position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 40;
-    min-height: var(--cart-bar);
-    padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
-    background: var(--bg-card);
-    border-top: 1px solid var(--border);
-    box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.1);
+    left: 16px;
+    right: 16px;
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+    z-index: 44;
+    height: 58px;
+    padding: 0 14px;
+    border-radius: 16px;
+    background: var(--espresso, #2a2118);
+    color: #fffdf9;
+    box-shadow: 0 8px 24px -4px rgba(42, 33, 24, 0.38);
   }
 }
 
@@ -915,9 +949,15 @@
     left: var(--desktop-sidebar-width);
     width: calc(100% - var(--desktop-sidebar-width));
   }
-  .billing-cart-backdrop,
-  .billing-bar {
+  .billing-cart-backdrop {
     left: var(--desktop-sidebar-width);
+  }
+  .billing-bar {
+    left: calc(var(--desktop-sidebar-width) + 16px);
+    bottom: 16px;
+  }
+  .billing-main {
+    padding-bottom: 92px;
   }
 }
 
@@ -1232,6 +1272,32 @@ input[type="number"].input-field {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+.admin-console-page {
+  background: #fdf9f3;
+  color: #1c1c18;
+  min-height: 100dvh;
+}
+
+@media (max-width: 860px) {
+  .admin-console-page {
+    padding-top: calc(64px + env(safe-area-inset-top, 0px) + 12px);
+    padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}
+
+@media (min-width: 861px) {
+  .admin-console-page {
+    padding: 28px 36px 48px;
+  }
 }
 
 /* ══════════════════════════════════════════════════════════════════════════════
