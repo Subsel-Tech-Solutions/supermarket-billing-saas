@@ -73,6 +73,20 @@ const ensureReturnIdempotency = async (sequelize) => {
   );
   if (!tables.length) return;
 
+  const findColumn = () =>
+    sequelize.query(
+      "SELECT IS_NULLABLE AS isNullable FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sale_returns' AND COLUMN_NAME = 'client_ref'",
+    );
+  const [existingColumns] = await findColumn();
+  if (!existingColumns.length) {
+    try {
+      await sequelize.query("ALTER TABLE sale_returns ADD COLUMN client_ref VARCHAR(64) NULL");
+    } catch (error) {
+      const [columnsAfterRace] = await findColumn();
+      if (!columnsAfterRace.length) throw error;
+    }
+  }
+
   await sequelize.query(
     "UPDATE sale_returns SET client_ref = CONCAT('legacy-return-', id) WHERE client_ref IS NULL",
   );
@@ -111,12 +125,7 @@ const ensureReturnIdempotency = async (sequelize) => {
     }
   }
 
-  const findColumn = () =>
-    sequelize.query(
-      "SELECT IS_NULLABLE AS isNullable FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sale_returns' AND COLUMN_NAME = 'client_ref'",
-    );
   const [columns] = await findColumn();
-  if (!columns.length) throw new Error(`Tenant database ${sequelize.config.database} is missing sale_returns.client_ref.`);
   if (columns[0].isNullable === "YES") {
     try {
       await sequelize.query("ALTER TABLE sale_returns MODIFY client_ref VARCHAR(64) NOT NULL");

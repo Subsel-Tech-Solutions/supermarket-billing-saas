@@ -1,5 +1,6 @@
 // src/components/settings/Settings.jsx — the business owner configures EVERYTHING here
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import ReactDOM from "react-dom";
 import toast from "react-hot-toast";
 import {
   Store,
@@ -17,6 +18,18 @@ import {
   Trash2,
   RotateCcw,
   Printer,
+  ChevronDown,
+  ChevronRight,
+  Check,
+  X,
+  SlidersHorizontal,
+  LayoutGrid,
+  Wallet,
+  Layers,
+  ShieldCheck,
+  Globe,
+  Info,
+  Sparkles,
 } from "lucide-react";
 import { useSettings } from "../../context/SettingsContext";
 import { isAccentTooLight } from "../../utils/theme";
@@ -25,7 +38,7 @@ import { settingsAPI } from "../../services/api";
 import { getErrorMessage } from "../../utils/helpers";
 import { printReceipt } from "../../utils/receipt";
 import AccountPanel from "../shared/AccountPanel";
-import { Page, SectionHeader, Tabs, Field, Grid, Toggle, Spinner } from "../shared/UI";
+import { Page, Tabs, Field, Grid, Toggle, Spinner } from "../shared/UI";
 
 const ACCENTS = ["#bf9c5a", "#c0673f", "#b0445a", "#7a4fb5", "#3f6fb5", "#2f8c86", "#4c8a4a", "#8a7a2a", "#3d3d3d", "#d4a017"];
 const PAYMENT_OPTIONS = [
@@ -38,11 +51,82 @@ const PAYMENT_OPTIONS = [
   ["other", "Other"],
 ];
 
-const Section = ({ title, description, children }) => (
-  <div className="card" style={{ padding: "20px 22px", marginBottom: 16 }}>
-    <h3 style={{ fontSize: 17, color: "var(--text-primary)" }}>{title}</h3>
-    {description && <p style={{ fontSize: 12.5, color: "var(--text-muted)", marginTop: 3 }}>{description}</p>}
-    <div style={{ marginTop: 16 }}>{children}</div>
+const Section = ({ icon: Icon, title, description, badge, children }) => (
+  <section
+    className="rounded-2xl p-4 sm:p-5 mb-4"
+    style={{
+      background: "var(--bg-card)",
+      border: "1px solid var(--border)",
+      boxShadow: "var(--shadow)",
+    }}
+  >
+    <div
+      className="flex items-start justify-between gap-3 pb-3"
+      style={{ borderBottom: "1px solid var(--border)" }}
+    >
+      <div className="flex items-start gap-2.5 min-w-0">
+        {Icon && (
+          <div
+            className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5"
+            style={{ background: "var(--bg-sunken)", color: "var(--accent-dark)" }}
+          >
+            <Icon size={17} />
+          </div>
+        )}
+        <div className="min-w-0">
+          <h2
+            className="text-[16px] sm:text-[17px] font-semibold leading-snug"
+            style={{ fontFamily: "inherit", color: "var(--text-primary)" }}
+          >
+            {title}
+          </h2>
+          {description && (
+            <p className="text-[12px] leading-snug mt-0.5" style={{ color: "var(--text-muted)" }}>
+              {description}
+            </p>
+          )}
+        </div>
+      </div>
+      {badge && (
+        <span
+          className="text-[10.5px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider shrink-0"
+          style={{
+            background: "var(--accent-light)",
+            color: "var(--accent-dark)",
+            whiteSpace: "nowrap",
+            overflowWrap: "normal",
+          }}
+        >
+          {badge}
+        </span>
+      )}
+    </div>
+    <div className="pt-4">{children}</div>
+  </section>
+);
+
+const ToggleList = ({ children }) => (
+  <div
+    className="rounded-xl px-3.5 py-1 flex flex-col"
+    style={{
+      background: "var(--bg-secondary)",
+      border: "1px solid var(--border)",
+    }}
+  >
+    {React.Children.toArray(children)
+      .filter(Boolean)
+      .map((child, i) => (
+        <div
+          key={i}
+          style={{
+            borderTop: i > 0 ? "1px solid var(--border)" : "none",
+            paddingTop: 2,
+            paddingBottom: 2,
+          }}
+        >
+          {child}
+        </div>
+      ))}
   </div>
 );
 
@@ -101,11 +185,26 @@ export default function Settings() {
   const { can } = useAuth();
   const isOwner = can("owner");
   const [tab, setTab] = useState(isOwner ? "business" : "account");
+  const [menuOpen, setMenuOpen] = useState(false);
   const [form, setForm] = useState(settings);
   const [saving, setSaving] = useState(false);
   const fileRef = useRef(null);
 
   useEffect(() => setForm(settings), [settings]);
+
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onKey = (e) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
 
   const dirty = useMemo(() => JSON.stringify(form) !== JSON.stringify(settings), [form, settings]);
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
@@ -150,16 +249,18 @@ export default function Settings() {
   const tabs = [
     ...(isOwner
       ? [
-          { value: "business", label: "Business", icon: Store },
-          { value: "appearance", label: "Appearance", icon: Palette },
-          { value: "billing", label: "Billing & Tax", icon: Percent },
-          { value: "receipt", label: "Receipt", icon: Receipt },
-          { value: "inventory", label: "Inventory", icon: Package },
-          { value: "loyalty", label: "Loyalty", icon: Gift },
+          { value: "business", label: "Business", desc: "Store profile, address & regional format", icon: Store },
+          { value: "appearance", label: "Appearance", desc: "Theme mode, brand colour & layout", icon: Palette },
+          { value: "billing", label: "Billing & Tax", desc: "GST slabs, bill prefixes & payment rules", icon: Percent },
+          { value: "receipt", label: "Receipt", desc: "Paper size, toggles & receipt text", icon: Receipt },
+          { value: "inventory", label: "Inventory", desc: "Stock alerts, expiry & category lists", icon: Package },
+          { value: "loyalty", label: "Loyalty", desc: "Points earning & redemption rules", icon: Gift },
         ]
       : []),
-    { value: "account", label: "My Account", icon: User },
+    { value: "account", label: "My Account", desc: "Profile details, password & plan", icon: User },
   ];
+  const activeTab = tabs.find((t) => t.value === tab) || tabs[0];
+  const ActiveTabIcon = activeTab.icon;
 
   const text = (label, key, props = {}, span = 1) => (
     <Field label={label} span={span}>
@@ -180,8 +281,8 @@ export default function Settings() {
     </Field>
   );
   const toggle = (label, key, description) => <Toggle label={label} description={description} checked={!!form[key]} onChange={(v) => set(key, v)} />;
-  const listEditor = (label, key, hint) => (
-    <Field label={label} hint={hint || "Separate with commas"} span={2}>
+  const listEditor = (label, key, hint, span = 1) => (
+    <Field label={label} hint={hint || "Separate with commas"} span={span}>
       <textarea
         className="input-field"
         rows={2}
@@ -195,58 +296,290 @@ export default function Settings() {
 
   return (
     <Page maxWidth={1040}>
-      <SectionHeader
-        title="Settings"
-        subtitle={isOwner ? "Configure your business, look & feel, billing and receipts" : "Your account"}
-        actions={
-          isOwner && tab !== "account" ? (
-            <>
-              {dirty && (
-                <button className="btn-ghost" onClick={discard}>
-                  Discard
-                </button>
-              )}
-              <button className="btn-primary" onClick={handleSave} disabled={saving || !dirty}>
-                {saving ? <Spinner size={13} color="var(--bg)" /> : <Save size={14} />} Save changes
+      {/* Page Header & Actions */}
+      <div className="flex flex-wrap items-end justify-between gap-3 pt-1 mb-4">
+        <div className="flex flex-col min-w-0 flex-1">
+          <h1
+            className="text-[28px] leading-[34px] font-semibold tracking-[-0.01em]"
+            style={{ fontFamily: "inherit", color: "var(--text-primary)" }}
+          >
+            Settings
+          </h1>
+          <div className="flex items-center gap-1.5 mt-1 min-w-0" style={{ color: "var(--text-secondary)" }}>
+            {isOwner ? (
+              <SlidersHorizontal size={14} style={{ color: "var(--accent-dark)", flexShrink: 0 }} />
+            ) : (
+              <User size={14} style={{ color: "var(--accent-dark)", flexShrink: 0 }} />
+            )}
+            <span className="text-[12.5px] font-medium tracking-tight truncate">
+              {isOwner ? "Configure your business, look & feel, billing and receipts" : "Your account"}
+            </span>
+          </div>
+        </div>
+
+        {isOwner && tab !== "account" && (
+          <div className="flex items-center gap-2 shrink-0">
+            {dirty && (
+              <button
+                type="button"
+                onClick={discard}
+                className="h-11 px-3.5 rounded-xl text-[12.5px] font-semibold cursor-pointer active:scale-95 transition-transform"
+                style={{
+                  background: "var(--bg-card)",
+                  color: "var(--text-primary)",
+                  border: "1px solid var(--border)",
+                }}
+              >
+                Discard
               </button>
-            </>
-          ) : null
-        }
-      />
-      <Tabs tabs={tabs} value={tab} onChange={setTab} />
+            )}
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={saving || !dirty}
+              className="h-11 px-4 rounded-xl text-[12.5px] font-bold flex items-center gap-1.5 border-0 cursor-pointer active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+              style={{
+                background: dirty ? "#1c140d" : "var(--bg-sunken)",
+                color: dirty ? "#ffffff" : "var(--text-muted)",
+              }}
+            >
+              {saving ? (
+                <Spinner size={13} color={dirty ? "#ffffff" : "var(--text-muted)"} />
+              ) : (
+                <Save size={15} style={{ color: dirty ? "#ebc163" : "var(--text-muted)" }} />
+              )}
+              <span style={{ whiteSpace: "nowrap", overflowWrap: "normal" }}>Save changes</span>
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Unsaved indicator strip */}
+      {isOwner && tab !== "account" && dirty && (
+        <div
+          className="rounded-xl px-3.5 py-2 mb-3.5 flex items-center justify-between gap-2 text-[12px]"
+          style={{
+            background: "var(--accent-light)",
+            border: "1px solid var(--border-strong)",
+            color: "var(--text-primary)",
+          }}
+        >
+          <span className="flex items-center gap-2 font-medium min-w-0">
+            <Info size={14} style={{ color: "var(--accent-dark)", flexShrink: 0 }} />
+            <span className="truncate">You have unsaved changes.</span>
+          </span>
+          <span
+            className="text-[10.5px] font-bold uppercase tracking-wider shrink-0"
+            style={{ color: "var(--accent-dark)", whiteSpace: "nowrap", overflowWrap: "normal" }}
+          >
+            Unsaved
+          </span>
+        </div>
+      )}
+
+      {/* Mobile & Tablet (<1024px): Dark Espresso Menu Dropdown Button */}
+      <div className="lg:hidden mb-4">
+        <button
+          type="button"
+          onClick={() => (tabs.length > 1 ? setMenuOpen(true) : null)}
+          aria-label="Open settings menu"
+          aria-expanded={menuOpen}
+          className={`w-full bg-[#1c140d] text-white rounded-2xl p-3.5 flex items-center justify-between gap-3 border-0 shadow-md text-left ${
+            tabs.length > 1 ? "cursor-pointer active:scale-[0.99] transition" : "cursor-default"
+          }`}
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center text-[#ebc163] shrink-0">
+              <ActiveTabIcon size={20} />
+            </div>
+            <div className="flex flex-col min-w-0">
+              <span className="text-[15px] font-bold text-white tracking-tight leading-snug truncate">
+                {activeTab.label}
+              </span>
+              <span className="text-[12px] text-[#d1c7bd] leading-tight truncate">
+                {tabs.length > 1 ? "Tap to switch settings section" : activeTab.desc}
+              </span>
+            </div>
+          </div>
+          {tabs.length > 1 && <ChevronDown size={22} className="text-[#d1c7bd] shrink-0" />}
+        </button>
+      </div>
+
+      {/* Desktop (>=1024px): Full-width horizontal tabs */}
+      <div className="hidden lg:block mb-4">
+        <Tabs tabs={tabs} value={tab} onChange={setTab} style={{ marginBottom: 0 }} />
+      </div>
+
+      {/* All Settings Bottom Sheet Drawer */}
+      {menuOpen &&
+        ReactDOM.createPortal(
+          <div className="fixed inset-0 flex items-end md:items-center justify-center" style={{ zIndex: 9999 }}>
+            <div
+              className="absolute inset-0 bg-[#2a2118]/40 backdrop-blur-sm transition-opacity"
+              onClick={() => setMenuOpen(false)}
+            />
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="All Settings"
+              className="relative z-10 w-full max-w-md mx-auto rounded-t-2xl md:rounded-2xl shadow-2xl flex flex-col max-h-[82dvh] overflow-hidden"
+              style={{
+                background: "var(--bg-card)",
+                borderTop: "1px solid var(--border)",
+                paddingBottom: "env(safe-area-inset-bottom, 0px)",
+              }}
+            >
+              <div className="w-full flex items-center justify-center pt-3 pb-1 md:hidden">
+                <div className="w-10 h-1 rounded-full" style={{ background: "var(--border-strong)" }} />
+              </div>
+
+              <div
+                className="flex items-center justify-between px-5 py-3 shrink-0"
+                style={{ borderBottom: "1px solid var(--border)" }}
+              >
+                <div className="flex items-center gap-2">
+                  <SlidersHorizontal size={19} style={{ color: "var(--accent-dark)" }} />
+                  <h2 className="text-[17px] font-bold" style={{ fontFamily: "inherit", color: "var(--text-primary)" }}>
+                    All Settings
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Close settings menu"
+                  onClick={() => setMenuOpen(false)}
+                  className="w-8 h-8 rounded-full flex items-center justify-center border-0 cursor-pointer transition-colors"
+                  style={{ background: "var(--bg-sunken)", color: "var(--text-secondary)" }}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="overflow-y-auto px-4 py-2.5 space-y-1">
+                {tabs.map((t) => {
+                  const selected = tab === t.value;
+                  const Icon = t.icon;
+                  return (
+                    <button
+                      key={t.value}
+                      type="button"
+                      onClick={() => {
+                        setTab(t.value);
+                        setMenuOpen(false);
+                      }}
+                      className="w-full flex items-center justify-between gap-2.5 p-3 rounded-xl border-0 cursor-pointer transition-colors text-left"
+                      style={{
+                        background: selected ? "var(--accent-light)" : "transparent",
+                        color: "var(--text-primary)",
+                      }}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div
+                          className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+                          style={{
+                            background: selected ? "var(--espresso)" : "var(--bg-sunken)",
+                            color: selected ? "#ebc163" : "var(--text-secondary)",
+                          }}
+                        >
+                          <Icon size={17} />
+                        </div>
+                        <div className="flex flex-col min-w-0">
+                          <span
+                            className={`text-[14px] leading-snug truncate ${selected ? "font-bold" : "font-semibold"}`}
+                            style={{ color: "var(--text-primary)" }}
+                          >
+                            {t.label}
+                          </span>
+                          <span className="text-[11px] leading-tight truncate" style={{ color: "var(--text-muted)" }}>
+                            {t.desc}
+                          </span>
+                        </div>
+                      </div>
+                      {selected ? (
+                        <Check size={18} strokeWidth={2.5} style={{ color: "var(--accent-dark)", flexShrink: 0 }} />
+                      ) : (
+                        <ChevronRight size={18} style={{ color: "var(--text-muted)", flexShrink: 0 }} />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
 
       {tab === "business" && (
         <>
-          <Section title="Business profile" description="Shown on the sidebar, receipts and invoices.">
-            <div style={{ display: "flex", gap: 18, alignItems: "center", marginBottom: 18, flexWrap: "wrap" }}>
+          <Section
+            icon={Store}
+            title="Business profile"
+            description="Shown on the sidebar, receipts and invoices."
+            badge="Store Info"
+          >
+            <div
+              className="rounded-xl p-3.5 mb-4 flex items-center gap-3.5 flex-wrap"
+              style={{
+                background: "var(--bg-secondary)",
+                border: "1px solid var(--border)",
+              }}
+            >
               <div
+                className="w-16 h-16 rounded-xl flex items-center justify-center overflow-hidden shrink-0"
                 style={{
-                  width: 76,
-                  height: 76,
-                  borderRadius: 14,
-                  border: "1px dashed var(--border-strong)",
-                  display: "grid",
-                  placeItems: "center",
-                  overflow: "hidden",
-                  background: "var(--bg-sunken)",
+                  border: "1.5px dashed var(--border-strong)",
+                  background: "var(--bg-card)",
                 }}
               >
-                {form.logo ? <img src={form.logo} alt="Logo" style={{ width: "100%", height: "100%", objectFit: "contain" }} /> : <Store size={26} style={{ color: "var(--text-muted)" }} />}
-              </div>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                {/* SVG is deliberately not offered: the logo is inlined into printed
-                    receipt HTML, and the server only accepts base64 rasters. */}
-                <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => onLogo(e.target.files[0])} />
-                <button className="btn-ghost" onClick={() => fileRef.current?.click()}>
-                  <Upload size={13} /> Upload logo
-                </button>
-                {form.logo && (
-                  <button className="btn-danger" onClick={() => set("logo", "")}>
-                    <Trash2 size={13} /> Remove
-                  </button>
+                {form.logo ? (
+                  <img src={form.logo} alt="Logo" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
+                ) : (
+                  <Store size={24} style={{ color: "var(--text-muted)" }} />
                 )}
               </div>
+              <div className="flex flex-col gap-2 min-w-0 flex-1">
+                <div>
+                  <span className="text-[13px] font-semibold block" style={{ color: "var(--text-primary)" }}>
+                    Store logo
+                  </span>
+                  <span className="text-[11.5px] block" style={{ color: "var(--text-muted)" }}>
+                    PNG, JPG or WEBP · max 256px for thermal &amp; invoice printouts
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  {/* SVG is deliberately not offered: the logo is inlined into printed
+                      receipt HTML, and the server only accepts base64 rasters. */}
+                  <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => onLogo(e.target.files[0])} />
+                  <button
+                    type="button"
+                    className="h-9 px-3.5 rounded-xl text-[12.5px] font-semibold flex items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
+                    style={{
+                      background: "var(--bg-card)",
+                      color: "var(--text-primary)",
+                      border: "1px solid var(--border)",
+                    }}
+                    onClick={() => fileRef.current?.click()}
+                  >
+                    <Upload size={13} style={{ color: "var(--accent-dark)" }} />
+                    <span>Upload logo</span>
+                  </button>
+                  {form.logo && (
+                    <button
+                      type="button"
+                      className="h-9 px-3.5 rounded-xl text-[12.5px] font-semibold flex items-center gap-1.5 border-0 cursor-pointer active:scale-95 transition-transform"
+                      style={{
+                        background: "var(--danger-light)",
+                        color: "var(--danger)",
+                      }}
+                      onClick={() => set("logo", "")}
+                    >
+                      <Trash2 size={13} />
+                      <span>Remove</span>
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
+
             <Grid cols={2}>
               {text("Business name *", "businessName", { placeholder: "e.g. Sri Krishna Supermarket" })}
               {text("Tagline (under name in sidebar)", "tagline", { placeholder: "Point of Sale" })}
@@ -264,7 +597,8 @@ export default function Settings() {
               {text("FSSAI licence no.", "fssaiNumber")}
             </Grid>
           </Section>
-          <Section title="Region & currency">
+
+          <Section icon={Globe} title="Region & currency" description="Local formatting, tax clock and symbol settings.">
             <Grid cols={3}>
               {text("Currency symbol", "currencySymbol", { maxLength: 4 })}
               {text("Currency code", "currencyCode", { maxLength: 3 })}
@@ -302,8 +636,13 @@ export default function Settings() {
 
       {tab === "appearance" && (
         <>
-          <Section title="Theme" description="Changes preview instantly — click Save to keep them for everyone in your shop.">
-            <div className="grid-stats-sm" style={{ gap: 10 }}>
+          <Section
+            icon={Palette}
+            title="Theme"
+            description="Changes preview instantly — click Save to keep them for everyone in your shop."
+            badge="Live Preview"
+          >
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               {[
                 ["light", "Light", Sun],
                 ["dark", "Dark", Moon],
@@ -313,32 +652,39 @@ export default function Settings() {
                 return (
                   <button
                     key={v}
+                    type="button"
+                    aria-pressed={active}
                     onClick={() => setAppearance("themeMode", v)}
+                    className="p-3.5 rounded-xl flex items-center justify-between gap-2.5 cursor-pointer transition-all text-left"
                     style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 10,
-                      padding: "14px 16px",
-                      borderRadius: 12,
-                      cursor: "pointer",
                       border: `1.5px solid ${active ? "var(--accent)" : "var(--border)"}`,
-                      background: active ? "var(--accent-light)" : "var(--bg-card)",
+                      background: active ? "var(--accent-light)" : "var(--bg-secondary)",
                       color: active ? "var(--accent-dark)" : "var(--text-secondary)",
                       fontWeight: 600,
                       fontSize: 13.5,
                     }}
                   >
-                    <Icon size={17} /> {label}
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <Icon size={17} className="shrink-0" />
+                      <span className="truncate">{label}</span>
+                    </span>
+                    {active && <Check size={15} strokeWidth={2.5} className="shrink-0" />}
                   </button>
                 );
               })}
             </div>
           </Section>
-          <Section title="Brand colour" description="Used for buttons, highlights, charts and the active menu item across the whole site.">
-            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+
+          <Section
+            icon={Sparkles}
+            title="Brand colour"
+            description="Used for buttons, highlights, charts and the active menu item across the whole site."
+          >
+            <div className="flex gap-2.5 flex-wrap items-center">
               {ACCENTS.map((c) => (
                 <button
                   key={c}
+                  type="button"
                   onClick={() => setAppearance("accentColor", c)}
                   aria-label={`Colour ${c}`}
                   style={{
@@ -352,34 +698,57 @@ export default function Settings() {
                   }}
                 />
               ))}
-              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "var(--text-secondary)", marginLeft: 6 }}>
-                Custom
+              <label
+                className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-[12.5px] font-medium"
+                style={{
+                  background: "var(--bg-secondary)",
+                  border: "1px solid var(--border)",
+                  color: "var(--text-secondary)",
+                }}
+              >
+                <span>Custom</span>
                 <input
                   type="color"
                   value={form.accentColor || "#bf9c5a"}
                   onChange={(e) => setAppearance("accentColor", e.target.value)}
-                  style={{ width: 42, height: 36, border: "1px solid var(--border)", borderRadius: 8, background: "none", cursor: "pointer" }}
+                  style={{ width: 34, height: 28, border: "1px solid var(--border)", borderRadius: 6, background: "none", cursor: "pointer" }}
                 />
-                <code style={{ fontSize: 12 }}>{form.accentColor}</code>
+                <code className="text-[11.5px] font-mono">{form.accentColor}</code>
               </label>
             </div>
             {isAccentTooLight(form.accentColor) && (
-              <p style={{ fontSize: 12, color: "var(--danger)", marginTop: 8 }}>
+              <p className="text-[12px] mt-2.5 font-medium" style={{ color: "var(--danger)" }}>
                 Too light — buttons and links in this colour will be hard to see. Pick a deeper shade.
               </p>
             )}
-            <div style={{ display: "flex", gap: 10, marginTop: 18, flexWrap: "wrap" }}>
-              <button className="btn-accent" style={{ background: "var(--accent)", color: "var(--accent-contrast)" }}>
-                Accent button
-              </button>
-              <button className="btn-primary">Primary button</button>
-              <button className="btn-ghost">Ghost button</button>
-              <span className="badge" style={{ background: "var(--accent-light)", color: "var(--accent-dark)" }}>
-                Badge
+            <div
+              className="rounded-xl p-3.5 mt-4 space-y-2.5"
+              style={{
+                background: "var(--bg-secondary)",
+                border: "1px solid var(--border)",
+              }}
+            >
+              <span className="text-[10.5px] font-bold uppercase tracking-wider block" style={{ color: "var(--text-muted)" }}>
+                Live colour preview
               </span>
+              <div className="flex gap-2.5 flex-wrap items-center">
+                <button type="button" className="btn-accent" style={{ background: "var(--accent)", color: "var(--accent-contrast)" }}>
+                  Accent button
+                </button>
+                <button type="button" className="btn-primary">
+                  Primary button
+                </button>
+                <button type="button" className="btn-ghost">
+                  Ghost button
+                </button>
+                <span className="badge" style={{ background: "var(--accent-light)", color: "var(--accent-dark)" }}>
+                  Badge
+                </span>
+              </div>
             </div>
           </Section>
-          <Section title="Sidebar & layout">
+
+          <Section icon={LayoutGrid} title="Sidebar & layout" description="Sidebar surface tone, font scaling and density.">
             <Grid cols={2}>
               <Field label="Sidebar style">
                 <select className="input-field" value={form.sidebarStyle} onChange={(e) => setAppearance("sidebarStyle", e.target.value)}>
@@ -389,23 +758,35 @@ export default function Settings() {
                 </select>
               </Field>
               <Field label={`Text size — ${form.fontScale || 100}%`}>
-                <input
-                  type="range"
-                  min={85}
-                  max={120}
-                  step={5}
-                  value={form.fontScale || 100}
-                  onChange={(e) => setAppearance("fontScale", Number(e.target.value))}
-                  style={{ width: "100%", accentColor: "var(--accent)" }}
-                />
+                <div
+                  className="h-[42px] px-3 rounded-xl flex items-center gap-3"
+                  style={{ background: "var(--bg-secondary)", border: "1px solid var(--border)" }}
+                >
+                  <input
+                    type="range"
+                    min={85}
+                    max={120}
+                    step={5}
+                    value={form.fontScale || 100}
+                    onChange={(e) => setAppearance("fontScale", Number(e.target.value))}
+                    style={{ width: "100%", accentColor: "var(--accent)" }}
+                  />
+                </div>
               </Field>
             </Grid>
-            <div style={{ marginTop: 10 }}>
-              <Toggle label="Compact mode" description="Tighter spacing to fit more on screen" checked={!!form.compactMode} onChange={(v) => setAppearance("compactMode", v)} />
+            <div className="mt-3.5">
+              <ToggleList>
+                <Toggle
+                  label="Compact mode"
+                  description="Tighter spacing to fit more on screen"
+                  checked={!!form.compactMode}
+                  onChange={(v) => setAppearance("compactMode", v)}
+                />
+              </ToggleList>
             </div>
             <button
-              className="btn-ghost"
-              style={{ marginTop: 14 }}
+              type="button"
+              className="btn-ghost mt-3.5"
               onClick={async () => {
                 try {
                   const r = await settingsAPI.resetAppearance();
@@ -424,44 +805,54 @@ export default function Settings() {
 
       {tab === "billing" && (
         <>
-          <Section title="Tax (GST)">
-            {toggle("Enable GST / tax", "taxEnabled", "Tax rate is set on each product (0, 5, 12, 18, 28%)")}
-            {toggle("Selling prices include tax", "pricesIncludeTax", "ON = MRP style (tax is inside the price). OFF = tax is added on top.")}
-            {toggle("Round off bill total", "roundOff", "Round the final amount to the nearest rupee")}
-            <Grid cols={2} style={{ marginTop: 12 }}>
+          <Section icon={Percent} title="Tax (GST)" description="Configure inclusive or exclusive MRP tax rules.">
+            <ToggleList>
+              {toggle("Enable GST / tax", "taxEnabled", "Tax rate is set on each product (0, 5, 12, 18, 28%)")}
+              {toggle("Selling prices include tax", "pricesIncludeTax", "ON = MRP style (tax is inside the price). OFF = tax is added on top.")}
+              {toggle("Round off bill total", "roundOff", "Round the final amount to the nearest rupee")}
+            </ToggleList>
+            <Grid cols={2} style={{ marginTop: 14 }}>
               {text("Tax label", "taxLabel", { placeholder: "GST" })}
               {number("Default tax % for new products", "defaultTaxRate", { max: 100 })}
             </Grid>
           </Section>
-          <Section title="Numbering">
+
+          <Section icon={Receipt} title="Numbering" description="Prefixes for generated bills, purchases and returns.">
             <Grid cols={3}>
               {text("Bill prefix", "billPrefix", { maxLength: 10 })}
               {text("Purchase prefix", "purchasePrefix", { maxLength: 10 })}
               {text("Return prefix", "returnPrefix", { maxLength: 10 })}
             </Grid>
-            <p style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 8 }}>Example: {form.billPrefix || "INV"}-000124</p>
+            <div
+              className="mt-3 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-[12px] font-medium"
+              style={{ background: "var(--bg-secondary)", border: "1px solid var(--border)", color: "var(--text-secondary)" }}
+            >
+              <span>Example format:</span>
+              <strong className="font-mono" style={{ color: "var(--text-primary)" }}>
+                {form.billPrefix || "INV"}-000124
+              </strong>
+            </div>
           </Section>
-          <Section title="Payment methods" description="Which buttons appear at checkout.">
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+
+          <Section icon={Wallet} title="Payment methods" description="Which buttons appear at checkout.">
+            <div className="flex gap-2 flex-wrap">
               {PAYMENT_OPTIONS.map(([v, l]) => {
                 const on = (form.paymentMethods || []).includes(v);
                 return (
                   <button
                     key={v}
+                    type="button"
+                    aria-pressed={on}
                     onClick={() => set("paymentMethods", on ? form.paymentMethods.filter((m) => m !== v) : [...(form.paymentMethods || []), v])}
+                    className="min-h-[40px] px-3.5 rounded-xl flex items-center gap-1.5 text-[13px] font-semibold cursor-pointer active:scale-95 transition-transform"
                     style={{
-                      padding: "8px 14px",
-                      borderRadius: 9,
-                      cursor: "pointer",
-                      fontSize: 13,
-                      fontWeight: 500,
-                      border: `1px solid ${on ? "var(--accent)" : "var(--border)"}`,
-                      background: on ? "var(--accent-light)" : "var(--bg-card)",
+                      border: `1.5px solid ${on ? "var(--accent)" : "var(--border)"}`,
+                      background: on ? "var(--accent-light)" : "var(--bg-secondary)",
                       color: on ? "var(--accent-dark)" : "var(--text-secondary)",
                     }}
                   >
-                    {on ? "✓ " : ""}
-                    {l}
+                    {on && <Check size={14} strokeWidth={2.5} />}
+                    <span>{l}</span>
                   </button>
                 );
               })}
@@ -479,19 +870,22 @@ export default function Settings() {
               {number("Max bill discount (%)", "maxBillDiscountPercent", { max: 100 })}
             </Grid>
           </Section>
-          <Section title="Rules">
-            {toggle("Allow credit (due / udhaar) sales", "allowCreditSale")}
-            {toggle("Require customer phone for credit sales", "requireCustomerForCredit")}
-            {toggle("Cashiers can give discounts", "cashierCanDiscount")}
-            {toggle("Cashiers can cancel bills", "cashierCanCancel")}
-            {toggle("Print receipt automatically after each sale", "autoPrintAfterSale")}
+
+          <Section icon={ShieldCheck} title="Rules" description="Control cashier permissions and checkout behaviour.">
+            <ToggleList>
+              {toggle("Allow credit (due / udhaar) sales", "allowCreditSale")}
+              {toggle("Require customer phone for credit sales", "requireCustomerForCredit")}
+              {toggle("Cashiers can give discounts", "cashierCanDiscount")}
+              {toggle("Cashiers can cancel bills", "cashierCanCancel")}
+              {toggle("Print receipt automatically after each sale", "autoPrintAfterSale")}
+            </ToggleList>
           </Section>
         </>
       )}
 
       {tab === "receipt" && (
         <>
-          <Section title="Receipt format">
+          <Section icon={Receipt} title="Receipt format" description="Configure paper size and printed line items.">
             <Grid cols={2}>
               <Field label="Paper size">
                 <select className="input-field" value={form.receiptFormat} onChange={(e) => set("receiptFormat", e.target.value)}>
@@ -500,64 +894,99 @@ export default function Settings() {
                   <option value="a4">A4 invoice</option>
                 </select>
               </Field>
-              <div style={{ display: "flex", alignItems: "flex-end" }}>
-                <button className="btn-ghost" onClick={() => printReceipt(SAMPLE_BILL, form)}>
-                  <Printer size={13} /> Print test receipt
+              <div className="flex items-end">
+                <button
+                  type="button"
+                  className="h-[42px] px-4 rounded-xl text-[13px] font-semibold flex items-center gap-2 cursor-pointer active:scale-95 transition-transform"
+                  style={{
+                    background: "var(--bg-secondary)",
+                    color: "var(--text-primary)",
+                    border: "1px solid var(--border)",
+                  }}
+                  onClick={() => printReceipt(SAMPLE_BILL, form)}
+                >
+                  <Printer size={15} style={{ color: "var(--accent-dark)" }} />
+                  <span>Print test receipt</span>
                 </button>
               </div>
             </Grid>
-            <div style={{ marginTop: 12 }}>
-              {toggle("Show logo", "showLogoOnReceipt")}
-              {toggle("Show MRP", "showMrpOnReceipt")}
-              {toggle("Show 'You saved' line", "showSavingsOnReceipt")}
-              {toggle("Show CGST / SGST break-up", "showTaxBreakupOnReceipt")}
-              {toggle("Show cashier name", "showCashierOnReceipt")}
+            <div className="mt-4">
+              <ToggleList>
+                {toggle("Show logo", "showLogoOnReceipt")}
+                {toggle("Show MRP", "showMrpOnReceipt")}
+                {toggle("Show 'You saved' line", "showSavingsOnReceipt")}
+                {toggle("Show CGST / SGST break-up", "showTaxBreakupOnReceipt")}
+                {toggle("Show cashier name", "showCashierOnReceipt")}
+              </ToggleList>
             </div>
           </Section>
-          <Section title="Receipt text">
-            <Grid cols={1}>
+
+          <Section icon={Printer} title="Receipt text" description="Custom messages shown at the top and bottom of printed bills.">
+            <div className="flex flex-col gap-3.5">
               {text("Header line (optional)", "receiptHeader", { placeholder: "e.g. Free home delivery above ₹500" })}
               {text("Footer message", "receiptFooter")}
               <Field label="Terms & conditions">
                 <textarea className="input-field" rows={2} value={form.termsAndConditions || ""} onChange={(e) => set("termsAndConditions", e.target.value)} />
               </Field>
-            </Grid>
+            </div>
           </Section>
         </>
       )}
 
       {tab === "inventory" && (
         <>
-          <Section title="Stock alerts">
+          <Section icon={Package} title="Stock alerts" description="Low-stock thresholds and expiry tracking windows.">
             <Grid cols={2}>
               {number("Default low-stock level", "lowStockThreshold", { hint: "Used when a product has no reorder level" })}
               {number("Expiry alert (days before)", "expiryAlertDays", { min: 1, max: 365 })}
             </Grid>
-            {toggle("Track expiry dates", "trackExpiry")}
+            <div className="mt-3.5">
+              <ToggleList>{toggle("Track expiry dates", "trackExpiry")}</ToggleList>
+            </div>
           </Section>
-          <Section title="Lists">
-            <Grid cols={2}>
+
+          <Section icon={Layers} title="Lists" description="Master dropdown values used across products and expenses.">
+            <div className="flex flex-col gap-3.5">
               {listEditor("Product categories", "categories")}
               {listEditor("Units", "units", "e.g. pcs, kg, g, l, ml, pack")}
               {listEditor("Expense categories", "expenseCategories")}
-            </Grid>
+            </div>
           </Section>
         </>
       )}
 
       {tab === "loyalty" && (
-        <Section title="Loyalty points" description="Customers earn points on every bill (when their phone number is entered).">
-          {toggle("Enable loyalty points", "loyaltyEnabled")}
-          <Grid cols={3} style={{ marginTop: 12 }}>
+        <Section
+          icon={Gift}
+          title="Loyalty points"
+          description="Customers earn points on every bill (when their phone number is entered)."
+          badge={form.loyaltyEnabled ? "Enabled" : "Off"}
+        >
+          <ToggleList>{toggle("Enable loyalty points", "loyaltyEnabled")}</ToggleList>
+          <Grid cols={3} style={{ marginTop: 14 }}>
             {number(`Points per ${form.currencySymbol || "₹"}100 spent`, "loyaltyEarnPer100", { step: 0.5 })}
             {number(`Value of 1 point (${form.currencySymbol || "₹"})`, "loyaltyPointValue", { step: 0.1 })}
             {number("Minimum points to redeem", "loyaltyMinRedeem")}
           </Grid>
-          <p style={{ fontSize: 12.5, color: "var(--text-muted)", marginTop: 12 }}>
-            Example: a {form.currencySymbol || "₹"}1,000 bill earns {Math.floor(10 * (Number(form.loyaltyEarnPer100) || 0))} points worth{" "}
-            {form.currencySymbol || "₹"}
-            {(Math.floor(10 * (Number(form.loyaltyEarnPer100) || 0)) * (Number(form.loyaltyPointValue) || 0)).toFixed(2)}.
-          </p>
+          <div
+            className="mt-3.5 px-3.5 py-2.5 rounded-xl flex items-center gap-2 text-[12.5px]"
+            style={{
+              background: "var(--bg-secondary)",
+              border: "1px solid var(--border)",
+              color: "var(--text-secondary)",
+            }}
+          >
+            <Info size={15} style={{ color: "var(--accent-dark)", flexShrink: 0 }} />
+            <span>
+              Example: a {form.currencySymbol || "₹"}1,000 bill earns{" "}
+              <strong style={{ color: "var(--text-primary)" }}>{Math.floor(10 * (Number(form.loyaltyEarnPer100) || 0))} points</strong> worth{" "}
+              <strong style={{ color: "var(--text-primary)" }}>
+                {form.currencySymbol || "₹"}
+                {(Math.floor(10 * (Number(form.loyaltyEarnPer100) || 0)) * (Number(form.loyaltyPointValue) || 0)).toFixed(2)}
+              </strong>
+              .
+            </span>
+          </div>
         </Section>
       )}
 

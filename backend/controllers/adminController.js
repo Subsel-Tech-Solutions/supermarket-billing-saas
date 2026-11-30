@@ -482,6 +482,13 @@ const updatePlatform = asyncHandler(async (req, res) => {
   if (b.trialDays !== undefined) next.trialDays = Math.max(1, Math.min(365, int(b.trialDays, 14)));
   if (b.defaultThemeMode !== undefined) next.defaultThemeMode = ["light", "dark", "system"].includes(b.defaultThemeMode) ? b.defaultThemeMode : "light";
   if (b.defaultAccentColor !== undefined && /^#[0-9a-fA-F]{6}$/.test(b.defaultAccentColor)) next.defaultAccentColor = b.defaultAccentColor;
+  if (b.uiFont !== undefined) next.uiFont = ["Inter", "Roboto", "Poppins", "Open Sans"].includes(b.uiFont) ? b.uiFont : "Inter";
+  if (b.receiptFont !== undefined) {
+    next.receiptFont = ["Printer Native Font A", "JetBrains Mono", "Roboto Mono", "Courier Prime"].includes(b.receiptFont)
+      ? b.receiptFont
+      : "Printer Native Font A";
+  }
+  if (b.enforceTabularNums !== undefined) next.enforceTabularNums = bool(b.enforceTabularNums);
   if (b.plans && typeof b.plans === "object") {
     const plans = {};
     Object.entries(b.plans).forEach(([key, v]) => {

@@ -21,6 +21,10 @@ import {
   Percent,
   WifiOff,
   RefreshCw,
+  ChevronDown,
+  ChevronUp,
+  ScanLine,
+  ShieldCheck,
 } from "lucide-react";
 import BarcodeScanner from "../shared/BarcodeScanner";
 import { productAPI, billAPI, customerAPI, openInvoice, newClientRef } from "../../services/api";
@@ -36,16 +40,16 @@ import CheckoutModal from "./CheckoutModal";
 
 const mono = { fontFamily: "JetBrains Mono, monospace" };
 const qtyBtn = {
-  width: 44,
-  height: 44,
-  borderRadius: 10,
-  background: "var(--bg-sunken)",
+  width: 32,
+  height: 32,
+  borderRadius: 8,
+  background: "var(--bg-secondary)",
   border: "1px solid var(--border)",
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
   cursor: "pointer",
-  color: "var(--text-secondary)",
+  color: "var(--text-primary)",
   flexShrink: 0,
 };
 
@@ -53,24 +57,64 @@ function CartItem({ item, line, onQty, onDiscount, onRemove, canDiscount }) {
   const [editDisc, setEditDisc] = useState(false);
   const step = item.allowDecimal ? 0.25 : 1;
   return (
-    <div className="fade-in" style={{ padding: "11px 0", borderBottom: "1px solid var(--border)" }}>
-      <div className="billing-cart-item-row">
+    <div
+      className="fade-in rounded-xl p-3.5 shadow-sm mb-2.5"
+      style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}
+    >
+      <div className="billing-cart-item-row" style={{ alignItems: "flex-start" }}>
         <div className="billing-cart-item-name">
-          <p style={{ fontSize: 13.5, fontWeight: 500, color: "var(--text-primary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.name}</p>
-          <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 1, fontSize: 11.5, color: "var(--text-muted)", flexWrap: "wrap" }}>
+          <p style={{ fontSize: 14, fontWeight: 600, color: "var(--text-primary)", lineHeight: 1.3 }}>{item.name}</p>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 3, fontSize: 11.5, color: "var(--text-muted)", flexWrap: "wrap" }}>
             {item.mrp > item.price && <span style={{ textDecoration: "line-through", ...mono }}>{formatCurrency(item.mrp)}</span>}
-            <span style={mono}>
+            <span style={{ ...mono, color: "var(--accent-dark)", fontWeight: 600 }}>
               {formatCurrency(item.price)}
-              {item.unit && item.unit !== "pcs" ? `/${item.unit}` : ""}
+              {item.unit && item.unit !== "pcs" ? ` / ${item.unit}` : ""}
             </span>
-            {item.hsnCode && <span>· HSN {item.hsnCode}</span>}
-            {item.taxRate > 0 && <span>· GST {item.taxRate}%</span>}
-            {num(item.discount) > 0 && <span style={{ color: "var(--success)" }}>· −{formatCurrency(item.discount)}</span>}
+            {item.hsnCode && <span>• HSN: {item.hsnCode}</span>}
+            {item.taxRate > 0 && <span>• GST: {item.taxRate}%</span>}
+            {num(item.discount) > 0 && <span style={{ color: "var(--success)", fontWeight: 600 }}>• −{formatCurrency(item.discount)}</span>}
           </div>
         </div>
-        <div className="billing-cart-item-qty" style={{ display: "flex", alignItems: "center", gap: 5 }}>
+        <div className="flex items-center gap-2 shrink-0">
+          <p className="billing-cart-item-total tabular" style={{ fontSize: 15, fontWeight: 700, color: "var(--text-primary)", ...mono }}>
+            {formatCurrency(line?.total ?? 0)}
+          </p>
+          <button
+            onClick={() => onRemove(item.productId)}
+            aria-label="Remove"
+            style={{ background: "none", border: "none", cursor: "pointer", color: "var(--text-muted)", padding: 4, display: "flex" }}
+            onMouseEnter={(e) => (e.currentTarget.style.color = "var(--danger)")}
+            onMouseLeave={(e) => (e.currentTarget.style.color = "var(--text-muted)")}
+          >
+            <Trash2 size={16} />
+          </button>
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between pt-2.5 mt-2.5" style={{ borderTop: "1px solid var(--border)" }}>
+        {canDiscount ? (
+          <button
+            type="button"
+            onClick={() => setEditDisc(!editDisc)}
+            aria-label="Item discount"
+            title="Item discount"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11.5px] font-semibold cursor-pointer"
+            style={{
+              background: "var(--bg-secondary)",
+              border: "1px solid rgba(var(--accent-rgb), 0.32)",
+              color: num(item.discount) > 0 ? "var(--success)" : "var(--accent-dark)",
+            }}
+          >
+            <Percent size={12} />
+            <span>Discount</span>
+          </button>
+        ) : (
+          <span />
+        )}
+
+        <div className="billing-cart-item-qty flex items-center gap-1 p-0.5 rounded-lg" style={{ background: "var(--bg-secondary)", border: "1px solid var(--border)" }}>
           <button onClick={() => onQty(item.productId, Math.round((item.quantity - step) * 1000) / 1000)} style={qtyBtn} aria-label="Decrease">
-            <Minus size={11} />
+            <Minus size={12} />
           </button>
           <input
             value={item.qtyText ?? String(item.quantity)}
@@ -78,51 +122,29 @@ function CartItem({ item, line, onQty, onDiscount, onRemove, canDiscount }) {
             onBlur={() => onQty(item.productId, item.quantity)}
             inputMode="decimal"
             aria-label="Quantity"
+            className="tabular"
             style={{
-              width: item.allowDecimal ? 56 : 44,
-              minHeight: 44,
+              width: item.allowDecimal ? 50 : 38,
+              height: 32,
               textAlign: "center",
-              fontSize: 13,
-              fontWeight: 600,
-              padding: "3px 2px",
+              fontSize: 13.5,
+              fontWeight: 700,
+              padding: "2px",
               borderRadius: 6,
-              border: "1px solid var(--border)",
-              background: "var(--bg-card)",
+              border: "none",
+              background: "transparent",
               color: "var(--text-primary)",
               ...mono,
             }}
           />
           <button onClick={() => onQty(item.productId, Math.round((item.quantity + step) * 1000) / 1000)} style={qtyBtn} aria-label="Increase">
-            <Plus size={11} />
+            <Plus size={12} />
           </button>
-        </div>
-        <p className="billing-cart-item-total" style={{ fontSize: 13, fontWeight: 600, color: "var(--text-primary)", minWidth: 72, textAlign: "right", ...mono }}>{formatCurrency(line?.total ?? 0)}</p>
-        <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-          <button
-            onClick={() => onRemove(item.productId)}
-            aria-label="Remove"
-            className="billing-cart-item-button"
-            style={{ background: "none", border: "none", cursor: "pointer", color: "var(--text-muted)", display: "flex" }}
-            onMouseEnter={(e) => (e.currentTarget.style.color = "var(--danger)")}
-            onMouseLeave={(e) => (e.currentTarget.style.color = "var(--text-muted)")}
-          >
-            <Trash2 size={14} />
-          </button>
-          {canDiscount && (
-            <button
-              onClick={() => setEditDisc(!editDisc)}
-              aria-label="Item discount"
-              title="Item discount"
-              className="billing-cart-item-button"
-              style={{ background: "none", border: "none", cursor: "pointer", color: num(item.discount) > 0 ? "var(--success)" : "var(--text-muted)", display: "flex" }}
-            >
-              <Percent size={13} />
-            </button>
-          )}
         </div>
       </div>
+
       {editDisc && (
-        <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8, fontSize: 12, color: "var(--text-secondary)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, fontSize: 12, color: "var(--text-secondary)" }}>
           Item discount ({currencySymbol()})
           <input
             type="number"
@@ -174,6 +196,7 @@ export default function Billing() {
   const [searching, setSearching] = useState(false);
   const [showCamera, setShowCamera] = useState(false);
   const [customer, setCustomer] = useState(null);
+  const [customerOpen, setCustomerOpen] = useState(true);
   const [custPhone, setCustPhone] = useState(() => meta.custPhone || "");
   const [custName, setCustName] = useState(() => meta.custName || "");
   const [lookingUp, setLookingUp] = useState(false);
@@ -686,45 +709,72 @@ export default function Billing() {
             </button>
           </div>
         )}
-        <div className="section-head" style={{ marginBottom: 0 }}>
-          <div style={{ minWidth: 0 }}>
-            <h1 style={{ fontFamily: "'Fraunces','Playfair Display',serif", fontSize: "clamp(21px, 4.5vw, 26px)", fontWeight: 300, color: "var(--text-primary)" }}>
-              Billing
-            </h1>
-            <p className="no-print" style={{ fontSize: 12.5, color: "var(--text-muted)", marginTop: 3 }}>
-              <span className="hidden sm:inline">F2 search · F4 hold · F9 checkout · scan anywhere</span>
-              <span className="sm:hidden">Scan or search to add items</span>
-            </p>
+        {/* Header & Action Controls */}
+        <section className="flex flex-col gap-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h1 style={{ fontSize: "clamp(24px, 4.5vw, 28px)", fontWeight: 700, color: "var(--text-primary)", letterSpacing: "-0.02em", lineHeight: 1.2 }}>
+                Billing
+              </h1>
+              <p className="no-print text-[13px] mt-0.5" style={{ color: "var(--text-muted)" }}>
+                <span className="hidden sm:inline">F2 search · F4 hold · F9 checkout · scan anywhere</span>
+                <span className="sm:hidden">Search or scan to add items</span>
+              </p>
+            </div>
+            <span
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0"
+              style={{ background: "var(--bg-card)", border: "1px solid var(--border)", color: "var(--text-secondary)", boxShadow: "var(--shadow)" }}
+            >
+              <span className="w-2 h-2 rounded-full animate-pulse" style={{ background: online ? "var(--accent)" : "var(--danger)" }} />
+              {online ? "Register #01" : "Offline"}
+            </span>
           </div>
-          <div className="section-head-actions">
+
+          <div className="flex flex-wrap items-center gap-2 no-print">
             {/* Printers run out of paper mid-queue; this reprints without leaving the till */}
             {prevBill && (
               <button
-                className="btn-ghost"
+                type="button"
+                className="h-11 px-3 rounded-xl flex items-center justify-center gap-1.5 text-[13px] font-semibold cursor-pointer"
+                style={{ background: "var(--bg-card)", border: "1px solid var(--border)", color: "var(--text-primary)", boxShadow: "var(--shadow)" }}
                 title={`Reprint ${prevBill.billNumber}`}
                 onClick={() => {
                   if (!printReceipt(prevBill, settings)) toast.error("Could not open the print dialog");
                 }}
               >
-                <Printer size={14} /> Reprint
-                <span className="hidden sm:inline" style={{ fontFamily: "JetBrains Mono, monospace", fontSize: 11, opacity: 0.7 }}>
+                <Printer size={15} style={{ color: "var(--accent-dark)" }} />
+                <span>Reprint</span>
+                <span className="hidden sm:inline font-mono text-[11px]" style={{ opacity: 0.7 }}>
                   {prevBill.billNumber}
                 </span>
               </button>
             )}
-            <button className="btn-ghost" onClick={() => { setHeldOpen(true); loadHeld(heldPage); }}>
-              <PlayCircle size={14} /> Held ({heldTotal})
-            </button>
-            <button
-              onClick={() => setShowCamera(!showCamera)}
-              className="btn-ghost"
-              style={showCamera ? { background: "var(--success-light)", color: "var(--success)", borderColor: "var(--success)" } : undefined}
-            >
-              {showCamera ? <Camera size={14} /> : <CameraOff size={14} />}
-              {showCamera ? "Camera on" : "Camera off"}
-            </button>
+            <div className="grid grid-cols-2 sm:flex gap-2 flex-1 sm:flex-initial">
+              <button
+                type="button"
+                onClick={() => { setHeldOpen(true); loadHeld(heldPage); }}
+                className="h-11 px-3.5 rounded-xl flex items-center justify-center gap-2 text-[13.5px] font-semibold cursor-pointer active:scale-[0.98] transition-all"
+                style={{ background: "var(--bg-card)", border: "1px solid var(--border)", color: "var(--text-primary)", boxShadow: "var(--shadow)" }}
+              >
+                <PlayCircle size={16} style={{ color: "var(--accent-dark)" }} />
+                <span>Held ({heldTotal})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowCamera(!showCamera)}
+                className="h-11 px-3.5 rounded-xl flex items-center justify-center gap-2 text-[13.5px] font-semibold cursor-pointer active:scale-[0.98] transition-all"
+                style={
+                  showCamera
+                    ? { background: "var(--success-light)", color: "var(--success)", border: "1px solid var(--success)" }
+                    : { background: "var(--bg-card)", border: "1px solid var(--border)", color: "var(--text-primary)", boxShadow: "var(--shadow)" }
+                }
+              >
+                {showCamera ? <Camera size={16} /> : <CameraOff size={16} style={{ color: "var(--text-muted)" }} />}
+                <span>{showCamera ? "Camera on" : "Camera off"}</span>
+              </button>
+            </div>
           </div>
-        </div>
+        </section>
 
         {showCamera && (
           <div className="card" style={{ padding: 18 }}>
@@ -732,24 +782,42 @@ export default function Billing() {
           </div>
         )}
 
-        {/* Search */}
-        <div style={{ position: "relative" }}>
-          <Search size={15} style={{ position: "absolute", left: 13, top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)", pointerEvents: "none", zIndex: 1 }} />
-          {searching && <Spinner size={14} style={{ position: "absolute", right: 13, top: "50%", marginTop: -7 }} />}
-          <input
-            ref={searchRef}
-            type="text"
-            value={searchQuery}
-            onChange={(e) => {
-              setSearchQuery(e.target.value);
-              doSearch(e.target.value);
+        {/* Hero Product Search Bar */}
+        <div className="relative">
+          <div
+            className="relative flex items-center w-full h-[52px] rounded-xl"
+            style={{
+              background: "var(--bg-card)",
+              border: "1px solid var(--border)",
+              boxShadow: "0 4px 16px -2px rgba(var(--accent-rgb), 0.16)",
             }}
-            onKeyDown={onSearchKey}
-            placeholder="Search product name / scan or type barcode, then Enter…"
-            className="input-field"
-            style={{ paddingLeft: 38, fontSize: 15, padding: "12px 14px 12px 38px" }}
-            autoFocus
-          />
+          >
+            <Search size={19} style={{ position: "absolute", left: 14, color: "var(--accent-dark)", pointerEvents: "none", zIndex: 1 }} />
+            {searching && <Spinner size={14} style={{ position: "absolute", right: 50, top: "50%", marginTop: -7 }} />}
+            <input
+              ref={searchRef}
+              type="text"
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                doSearch(e.target.value);
+              }}
+              onKeyDown={onSearchKey}
+              placeholder="Search product name / scan or type barcode, then Enter…"
+              className="w-full h-full bg-transparent border-0 outline-none text-[14.5px] pl-11 pr-12"
+              style={{ color: "var(--text-primary)" }}
+              autoFocus
+            />
+            <button
+              type="button"
+              onClick={() => setShowCamera(!showCamera)}
+              aria-label="Scan barcode with camera"
+              className="absolute right-2 w-9 h-9 rounded-lg flex items-center justify-center border-0 cursor-pointer active:scale-90 transition-transform"
+              style={{ background: "var(--bg-secondary)", color: "var(--accent-dark)" }}
+            >
+              <ScanLine size={18} />
+            </button>
+          </div>
           {searchResults.length > 0 && (
             <div className="card fade-in-fast" style={{ position: "absolute", top: "calc(100% + 6px)", left: 0, right: 0, zIndex: 20, overflow: "hidden", boxShadow: "0 8px 24px rgba(0,0,0,0.15)" }}>
               {searchResults.map((p, i) => {
@@ -795,73 +863,124 @@ export default function Billing() {
           )}
         </div>
 
-        {/* Customer */}
-        <div className="card" style={{ padding: "14px 16px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10, fontSize: 13, fontWeight: 600, color: "var(--text-secondary)" }}>
-            <User size={14} style={{ color: "var(--accent)" }} /> Customer <span style={{ fontWeight: 400, color: "var(--text-muted)" }}>(optional — needed for credit & points)</span>
-          </div>
-          <div className="form-grid" style={{ gap: 10 }}>
-            <div style={{ position: "relative" }}>
-              <input
-                className="input-field"
-                type="tel"
-                placeholder="Phone number"
-                value={custPhone}
-                onChange={(e) => {
-                  setCustPhone(cleanPhone(e.target.value));
-                  setCustomer(null);
-                }}
-                onBlur={() => lookupCustomer(custPhone)}
-                onKeyDown={(e) => e.key === "Enter" && lookupCustomer(custPhone)}
-              />
-              {lookingUp && <Spinner size={13} style={{ position: "absolute", right: 10, top: "50%", marginTop: -6 }} />}
-            </div>
-            <input className="input-field" placeholder="Name" value={custName} onChange={(e) => setCustName(e.target.value)} />
-          </div>
-          {customer ? (
-            <div style={{ display: "flex", gap: 14, marginTop: 10, fontSize: 12.5, color: "var(--text-secondary)", flexWrap: "wrap" }}>
-              <span>
-                ✓ <b>{customer.name}</b> · {customer.totalBills} visits
-              </span>
-              {settings.loyaltyEnabled && (
-                <span style={{ color: "var(--accent-dark)" }}>
-                  <Gift size={12} style={{ verticalAlign: -2 }} /> {num(customer.loyaltyPoints)} pts ({formatCurrency(pointsValue)})
+        {/* Collapsible Customer Card */}
+        <section
+          className="rounded-2xl p-4"
+          style={{ background: "var(--bg-card)", border: "1px solid var(--border)", boxShadow: "var(--shadow)" }}
+        >
+          <button
+            type="button"
+            onClick={() => setCustomerOpen((v) => !v)}
+            className="w-full flex items-center justify-between text-left bg-transparent border-0 p-0 cursor-pointer"
+          >
+            <div className="flex items-center gap-2.5 min-w-0 pr-2">
+              <div
+                className="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
+                style={{ background: "var(--bg-sunken)", color: "var(--accent-dark)" }}
+              >
+                <User size={16} />
+              </div>
+              <div className="flex flex-col min-w-0">
+                <div className="flex items-baseline gap-1.5">
+                  <span className="text-[14.5px] font-semibold" style={{ color: "var(--text-primary)" }}>
+                    {customer ? customer.name : "Customer"}
+                  </span>
+                  {settings.loyaltyEnabled && (
+                    <span className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: "var(--accent-dark)" }}>
+                      Rewards
+                    </span>
+                  )}
+                </div>
+                <span className="text-[12px] truncate" style={{ color: "var(--text-muted)" }}>
+                  {customer ? `${customer.phone || ""} · ${customer.totalBills} visits` : "Optional — needed for credit & points"}
                 </span>
-              )}
-              {num(customer.balance) > 0 && <span style={{ color: "var(--danger)" }}>Due {formatCurrency(customer.balance)}</span>}
-              {num(customer.balance) < 0 && <span style={{ color: "var(--success)" }}>Advance {formatCurrency(-num(customer.balance))}</span>}
-              {customer.creditLimit === null ? (
-                <span style={{ color: "var(--accent)" }}>Credit: Unlimited</span>
-              ) : num(customer.creditLimit) > 0 ? (
-                <span>Credit limit: {formatCurrency(customer.creditLimit)}</span>
+              </div>
+            </div>
+            <ChevronDown
+              size={18}
+              style={{
+                color: "var(--text-muted)",
+                transform: customerOpen ? "rotate(180deg)" : "none",
+                transition: "transform 0.2s",
+                flexShrink: 0,
+              }}
+            />
+          </button>
+
+          {customerOpen && (
+            <div className="mt-3.5 pt-3 flex flex-col gap-3" style={{ borderTop: "1px solid var(--border)" }}>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="relative">
+                  <input
+                    className="input-field"
+                    type="tel"
+                    placeholder="Phone number"
+                    value={custPhone}
+                    onChange={(e) => {
+                      setCustPhone(cleanPhone(e.target.value));
+                      setCustomer(null);
+                    }}
+                    onBlur={() => lookupCustomer(custPhone)}
+                    onKeyDown={(e) => e.key === "Enter" && lookupCustomer(custPhone)}
+                  />
+                  {lookingUp && <Spinner size={13} style={{ position: "absolute", right: 10, top: "50%", marginTop: -6 }} />}
+                </div>
+                <input className="input-field" placeholder="Name" value={custName} onChange={(e) => setCustName(e.target.value)} />
+              </div>
+              {customer ? (
+                <div style={{ display: "flex", gap: 14, fontSize: 12.5, color: "var(--text-secondary)", flexWrap: "wrap" }}>
+                  <span>
+                    ✓ <b>{customer.name}</b> · {customer.totalBills} visits
+                  </span>
+                  {settings.loyaltyEnabled && (
+                    <span style={{ color: "var(--accent-dark)" }}>
+                      <Gift size={12} style={{ verticalAlign: -2 }} /> {num(customer.loyaltyPoints)} pts ({formatCurrency(pointsValue)})
+                    </span>
+                  )}
+                  {num(customer.balance) > 0 && <span style={{ color: "var(--danger)" }}>Due {formatCurrency(customer.balance)}</span>}
+                  {num(customer.balance) < 0 && <span style={{ color: "var(--success)" }}>Advance {formatCurrency(-num(customer.balance))}</span>}
+                  {customer.creditLimit === null ? (
+                    <span style={{ color: "var(--accent)" }}>Credit: Unlimited</span>
+                  ) : num(customer.creditLimit) > 0 ? (
+                    <span>Credit limit: {formatCurrency(customer.creditLimit)}</span>
+                  ) : (
+                    <span style={{ color: "var(--text-muted)" }}>Credit: ₹0.00</span>
+                  )}
+                </div>
               ) : (
-                <span style={{ color: "var(--text-muted)" }}>Credit: ₹0.00</span>
+                custPhone.trim().length >= 6 &&
+                !lookingUp && <p style={{ fontSize: 12, color: "var(--text-muted)" }}>New customer — will be saved with this bill.</p>
               )}
             </div>
-          ) : (
-            custPhone.trim().length >= 6 &&
-            !lookingUp && <p style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 8 }}>New customer — will be saved with this bill.</p>
           )}
-        </div>
+        </section>
       </div>
 
-      {/* ── Mobile: pinned summary bar that opens the cart sheet ── */}
+      {/* ── Mobile: floating espresso cart bar above bottom nav ── */}
       <div className="billing-bar no-print">
-        <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0, flex: 1 }}>
-          <div style={{ position: "relative", flexShrink: 0 }}>
-            <ShoppingCart size={20} style={{ color: cart.length ? "var(--accent)" : "var(--text-muted)" }} />
+        <button
+          type="button"
+          onClick={() => setCartOpen(true)}
+          disabled={!cart.length}
+          aria-label="View"
+          className="flex items-center gap-2.5 min-w-0 flex-1 bg-transparent border-0 p-0 text-left cursor-pointer"
+          style={{ color: "#fffdf9" }}
+        >
+          <div className="relative flex items-center justify-center shrink-0">
+            <ShoppingCart size={20} style={{ color: "var(--accent, #bf9c5a)" }} />
             {cart.length > 0 && (
               <span
+                className="tabular"
                 style={{
                   position: "absolute",
                   top: -6,
                   right: -8,
-                  background: "var(--accent)",
-                  color: "var(--accent-contrast)",
+                  background: "var(--accent, #bf9c5a)",
+                  color: "#ffffff",
                   fontSize: 10,
                   fontWeight: 700,
-                  minWidth: 17,
-                  height: 17,
+                  minWidth: 16,
+                  height: 16,
                   padding: "0 4px",
                   borderRadius: 99,
                   display: "flex",
@@ -873,70 +992,106 @@ export default function Billing() {
               </span>
             )}
           </div>
-          <div style={{ minWidth: 0 }}>
-            <p style={{ fontSize: 11.5, color: "var(--text-muted)", lineHeight: 1.2 }}>
+          <div className="min-w-0">
+            <p className="text-[13px] font-semibold truncate" style={{ color: "#fffdf9", lineHeight: 1.2 }}>
               {cart.length ? `${cart.length} item${cart.length === 1 ? "" : "s"} · ${formatQty(totalQty)} qty` : "Cart is empty"}
             </p>
-            <p className="tabular" style={{ fontSize: 17, fontWeight: 600, color: "var(--text-primary)", lineHeight: 1.25 }}>
+            <p className="tabular text-[11.5px]" style={{ color: "rgba(255,253,249,0.72)", lineHeight: 1.2 }}>
               {formatCurrency(calc.totalAmount)}
             </p>
           </div>
-        </div>
-        <button className="btn-ghost" style={{ flexShrink: 0 }} onClick={() => setCartOpen(true)} disabled={!cart.length}>
-          View
+          {cart.length > 0 && <ChevronUp size={16} style={{ color: "rgba(255,253,249,0.8)", flexShrink: 0 }} />}
         </button>
-        <button className="btn-primary" style={{ flexShrink: 0, opacity: !online || refreshingPrices ? 0.6 : 1, cursor: !online || refreshingPrices ? "not-allowed" : "pointer" }} onClick={openCheckout} disabled={!cart.length || !online || refreshingPrices}>
-          <Receipt size={14} /> {refreshingPrices ? "Checking..." : "Pay"}
+
+        <button
+          type="button"
+          onClick={openCheckout}
+          disabled={!cart.length || !online || refreshingPrices}
+          className="h-9 px-3.5 rounded-xl font-semibold text-[13px] flex items-center gap-1.5 border-0 shrink-0 cursor-pointer"
+          style={{
+            background: "var(--accent, #bf9c5a)",
+            color: "var(--accent-contrast, #ffffff)",
+            opacity: !cart.length || !online || refreshingPrices ? 0.55 : 1,
+            cursor: !cart.length || !online || refreshingPrices ? "not-allowed" : "pointer",
+          }}
+        >
+          <Receipt size={14} />
+          <span>{refreshingPrices ? "Checking..." : "Pay"}</span>
         </button>
       </div>
 
       {/* Backdrop behind the mobile cart sheet */}
       {cartOpen && <div className="billing-cart-backdrop no-print" onClick={() => setCartOpen(false)} />}
 
-      {/* ── Right: Cart (docked on desktop, bottom sheet on mobile) ── */}
+      {/* ── Right: Cart (docked on desktop, full-height bottom sheet on mobile) ── */}
       <div className={`billing-cart${cartOpen ? " open" : ""}`}>
-        <div style={{ padding: "16px 20px 12px", borderBottom: "1px solid var(--border)", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-            <ShoppingCart size={16} style={{ color: "var(--accent)", flexShrink: 0 }} />
-            <span style={{ fontSize: 13, fontWeight: 500, color: "var(--text-primary)" }}>Cart</span>
+        {/* Grab handle on mobile */}
+        <div className="w-full pt-2.5 pb-1 flex justify-center lg:hidden">
+          <div className="w-9 h-1 rounded-full" style={{ background: "var(--border-strong)" }} />
+        </div>
+
+        <div style={{ padding: "12px 18px", borderBottom: "1px solid var(--border)", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 9, minWidth: 0 }}>
+            <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style={{ background: "rgba(var(--accent-rgb), 0.16)", color: "var(--accent-dark)" }}>
+              <ShoppingCart size={17} />
+            </div>
+            
             {cart.length > 0 && (
-              <span style={{ background: "var(--accent)", color: "var(--accent-contrast)", fontSize: 11, fontWeight: 700, minWidth: 20, height: 20, padding: "0 6px", borderRadius: 99, display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <span className="tabular" style={{ background: "var(--accent)", color: "var(--accent-contrast)", fontSize: 11.5, fontWeight: 700, minWidth: 22, height: 22, padding: "0 6px", borderRadius: 99, display: "flex", alignItems: "center", justifyContent: "center" }}>
                 {cart.length}
               </span>
             )}
             {heldId && <span style={{ fontSize: 11, color: "var(--accent-dark)" }}>(resumed)</span>}
           </div>
-          <div style={{ display: "flex", gap: 12, alignItems: "center", flexShrink: 0 }}>
+          <div style={{ display: "flex", gap: 8, alignItems: "center", flexShrink: 0 }}>
             {cart.length > 0 && (
               <>
-                <button onClick={holdCurrent} disabled={!online} style={{ fontSize: 12, color: !online ? "var(--text-muted)" : "var(--text-secondary)", opacity: !online ? 0.5 : 1, background: "none", border: "none", cursor: !online ? "not-allowed" : "pointer", display: "flex", alignItems: "center", gap: 4 }} title={!online ? "Cannot hold bill while offline" : "Hold current bill"}>
-                  <PauseCircle size={13} /> Hold
+                <button
+                  onClick={holdCurrent}
+                  disabled={!online}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[12px] font-semibold cursor-pointer"
+                  style={{
+                    background: "var(--bg-secondary)",
+                    border: "1px solid rgba(var(--accent-rgb), 0.3)",
+                    color: !online ? "var(--text-muted)" : "var(--accent-dark)",
+                    opacity: !online ? 0.5 : 1,
+                  }}
+                  title={!online ? "Cannot hold bill while offline" : "Hold current bill"}
+                >
+                  <PauseCircle size={14} /> Hold
                 </button>
                 <button
                   onClick={() => setClearCartConfirm(true)}
-                  style={{ fontSize: 12, color: "var(--text-muted)", background: "none", border: "none", cursor: "pointer", display: "flex", alignItems: "center", gap: 4 }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[12px] font-semibold cursor-pointer"
+                  style={{
+                    background: "var(--bg-secondary)",
+                    border: "1px solid var(--border)",
+                    color: "var(--text-muted)",
+                  }}
                 >
-                  <Trash2 size={12} /> Clear
+                  <Trash2 size={13} /> Clear
                 </button>
               </>
             )}
             <button
-              className="billing-cart-close"
+              className="billing-cart-close w-9 h-9 rounded-full items-center justify-center border-0 cursor-pointer"
               aria-label="Close cart"
               onClick={() => setCartOpen(false)}
-              style={{ background: "none", border: "none", cursor: "pointer", color: "var(--text-muted)", padding: 4 }}
+              style={{ background: "var(--bg-sunken)", color: "var(--text-primary)" }}
             >
               <X size={18} />
             </button>
           </div>
         </div>
 
-        <div style={{ flex: 1, overflowY: "auto", padding: "0 20px", minHeight: 0 }}>
+        <div style={{ flex: 1, overflowY: "auto", padding: "12px 16px", minHeight: 0, background: "var(--bg-secondary)" }}>
           {cart.length === 0 ? (
-            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: 200, gap: 8 }}>
-              <ShoppingCart size={28} style={{ color: "var(--border-strong)" }} />
-              <p style={{ fontSize: 13, color: "var(--text-muted)" }}>Cart is empty</p>
-              <p style={{ fontSize: 12, color: "var(--text-muted)" }}>Scan or search a product</p>
+            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: 220, gap: 8 }}>
+              <div className="w-14 h-14 rounded-2xl flex items-center justify-center" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
+                <ShoppingCart size={26} style={{ color: "var(--text-muted)" }} />
+              </div>
+              <p style={{ fontSize: 14, fontWeight: 600, color: "var(--text-primary)" }}>Cart is empty</p>
+              <p style={{ fontSize: 12.5, color: "var(--text-muted)" }}>Scan or search a product</p>
             </div>
           ) : (
             cart.map((item) => (
@@ -954,21 +1109,43 @@ export default function Billing() {
         </div>
 
         {cart.length > 0 && (
-          <div style={{ padding: "14px 20px", borderTop: "1px solid var(--border)", flexShrink: 0 }}>
-            <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 14, fontSize: 13, color: "var(--text-secondary)" }}>
+          <div style={{ padding: "14px 18px", borderTop: "1px solid var(--border)", background: "var(--bg-card)", flexShrink: 0 }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 12, fontSize: 13, color: "var(--text-secondary)" }}>
               <Row label={`Subtotal (${formatQty(totalQty)} qty)`} value={formatCurrency(calc.subtotal)} />
               {calc.itemDiscount > 0 && <Row label="Item discounts" value={`−${formatCurrency(calc.itemDiscount)}`} color="var(--success)" />}
               {settings.taxEnabled && calc.taxAmount > 0 && <Row label={`${settings.taxLabel || "GST"}${settings.pricesIncludeTax ? " (included)" : ""}`} value={formatCurrency(calc.taxAmount)} />}
               {calc.roundOff !== 0 && <Row label="Round off" value={formatCurrency(calc.roundOff)} />}
-              <div style={{ height: 1, background: "var(--border)", margin: "3px 0" }} />
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 19, fontWeight: 600, color: "var(--text-primary)" }}>
+              <div style={{ height: 1, background: "var(--border)", margin: "4px 0" }} />
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 19, fontWeight: 700, color: "var(--text-primary)" }}>
                 <span>Total</span>
-                <span style={{ ...mono, color: "var(--accent-dark)" }}>{formatCurrency(calc.totalAmount)}</span>
+                <span className="tabular" style={{ ...mono, color: "var(--text-primary)" }}>{formatCurrency(calc.totalAmount)}</span>
               </div>
             </div>
-            <button onClick={openCheckout} disabled={!cart.length || !online || refreshingPrices} className="btn-primary" style={{ width: "100%", justifyContent: "center", padding: "12px 18px", fontSize: 14, opacity: !online || refreshingPrices ? 0.6 : 1, cursor: !online || refreshingPrices ? "not-allowed" : "pointer" }}>
-              {!online ? <><WifiOff size={15} /> Selling Paused (Offline)</> : <><Receipt size={15} /> {refreshingPrices ? "Checking prices..." : "Checkout (F9)"}</>}
+            <button
+              onClick={openCheckout}
+              disabled={!cart.length || !online || refreshingPrices}
+              className="w-full h-12 rounded-xl font-semibold text-[15px] flex items-center justify-center gap-2 border-0 cursor-pointer shadow-md active:scale-[0.99] transition-transform tabular-nums"
+              style={{
+                background: "var(--espresso, #2a2118)",
+                color: "#fffdf9",
+                opacity: !online || refreshingPrices ? 0.6 : 1,
+                cursor: !online || refreshingPrices ? "not-allowed" : "pointer",
+              }}
+            >
+              {!online ? (
+                <>
+                  <WifiOff size={16} /> Selling Paused (Offline)
+                </>
+              ) : (
+                <>
+                  <Receipt size={17} /> {refreshingPrices ? "Checking prices..." : `Checkout (F9) • ${formatCurrency(calc.totalAmount)}`}
+                </>
+              )}
             </button>
+            <div className="flex items-center justify-center gap-1.5 mt-2.5 text-[11px]" style={{ color: "var(--text-muted)" }}>
+              <ShieldCheck size={13} />
+              <span>Terminal Ready • Register #01 Active</span>
+            </div>
           </div>
         )}
       </div>

@@ -1,11 +1,12 @@
 // src/components/billing/Transactions.jsx — sales history: view, reprint, return, cancel
 import React, { useState, useEffect, useCallback, useRef } from "react";
+import ReactDOM from "react-dom";
 import toast from "react-hot-toast";
-import { FileText, XCircle, Printer, RotateCcw, Download } from "lucide-react";
+import { FileText, XCircle, Printer, RotateCcw, Download, Search, SlidersHorizontal, X, Check, Calendar } from "lucide-react";
 import { billAPI, openInvoice, newClientRef } from "../../services/api";
-import { formatCurrency, formatDateTime, formatQty, getErrorMessage, num, PAYMENT_LABELS, paymentColor, downloadCSV, debounce, numericOnly, blockNonNumericKeys, amountToWords } from "../../utils/helpers";
+import { formatCurrency, formatDateTime, formatQty, getErrorMessage, num, PAYMENT_LABELS, paymentColor, downloadCSV, debounce, numericOnly, blockNonNumericKeys, amountToWords, ymd } from "../../utils/helpers";
 import { printReceipt } from "../../utils/receipt";
-import { PageLoader, EmptyState, Modal, SectionHeader, Page, Pagination, Pill, Table, Th, Td, SearchInput, Spinner, FormField } from "../shared/UI";
+import { PageLoader, EmptyState, Modal, Page, Pagination, Pill, Table, Th, Td, SearchInput, Spinner, FormField } from "../shared/UI";
 import { useSettings } from "../../context/SettingsContext";
 import { useAuth } from "../../context/AuthContext";
 
@@ -26,11 +27,14 @@ export default function Transactions() {
   const [pages, setPages] = useState(1);
   const [total, setTotal] = useState(0);
   const [filters, setFilters] = useState({ search: "", startDate: "", endDate: "", status: "", paymentMethod: "", due: false });
+  const [queryFilters, setQueryFilters] = useState(filters);
   const [selected, setSelected] = useState(null);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [returnOpen, setReturnOpen] = useState(false);
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
+  const [draftFilters, setDraftFilters] = useState(filters);
 
   const load = useCallback(async (p, f) => {
     setLoading(true);
@@ -52,14 +56,28 @@ export default function Transactions() {
   }, []);
 
   useEffect(() => {
-    load(page, filters);
-  }, [page]); // eslint-disable-line react-hooks/exhaustive-deps
+    load(page, queryFilters);
+  }, [page, queryFilters, load]);
+
+  useEffect(() => {
+    if (!filterSheetOpen) return undefined;
+    const onKey = (e) => {
+      if (e.key === "Escape") setFilterSheetOpen(false);
+    };
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [filterSheetOpen]);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const debouncedSearch = useCallback(
-    debounce((f) => {
+    debounce((next) => {
       setPage(1);
-      load(1, f);
+      setQueryFilters(next);
     }, 350),
     [],
   );
@@ -69,7 +87,7 @@ export default function Transactions() {
     if (k === "search") debouncedSearch(next);
     else if (instant) {
       setPage(1);
-      load(1, next);
+      setQueryFilters(next);
     }
   };
 
@@ -91,7 +109,7 @@ export default function Transactions() {
       setCancelOpen(false);
       setCancelReason("");
       setSelected(null);
-      load(page, filters);
+      load(page, queryFilters);
     } catch (err) {
       toast.error(getErrorMessage(err));
     } finally {
@@ -106,20 +124,437 @@ export default function Transactions() {
     ]);
 
   const canCancel = can("owner", "manager") || settings.cashierCanCancel;
+  const activeFilterCount = [filters.startDate, filters.endDate, filters.status, filters.paymentMethod, filters.due].filter(Boolean).length;
+
+  const getPresetRange = (period) => {
+    const today = new Date();
+    const to = ymd(today);
+    if (period === "yesterday") {
+      const y = new Date(today);
+      y.setDate(y.getDate() - 1);
+      const d = ymd(y);
+      return { startDate: d, endDate: d };
+    }
+    if (period === "week") {
+      const w = new Date(today);
+      w.setDate(w.getDate() - 6);
+      return { startDate: ymd(w), endDate: to };
+    }
+    if (period === "month") {
+      const m = new Date(today);
+      m.setDate(m.getDate() - 29);
+      return { startDate: ymd(m), endDate: to };
+    }
+    return { startDate: to, endDate: to };
+  };
+
+  const isPresetActive = (period) => {
+    const { startDate, endDate } = getPresetRange(period);
+    return draftFilters.startDate === startDate && draftFilters.endDate === endDate;
+  };
+
+  const openFilterSheet = () => {
+    setDraftFilters(filters);
+    setFilterSheetOpen(true);
+  };
+
+  const applyPreset = (period) => {
+    if (isPresetActive(period)) {
+      setDraftFilters((f) => ({ ...f, startDate: "", endDate: "" }));
+      return;
+    }
+    const { startDate, endDate } = getPresetRange(period);
+    setDraftFilters((f) => ({ ...f, startDate, endDate }));
+  };
+
+  const applyDraftFilters = () => {
+    setFilters(draftFilters);
+    setPage(1);
+    setQueryFilters(draftFilters);
+    setFilterSheetOpen(false);
+  };
+
+  const clearAllFilters = () => {
+    const empty = { search: "", startDate: "", endDate: "", status: "", paymentMethod: "", due: false };
+    setFilters(empty);
+    setDraftFilters(empty);
+    setPage(1);
+    setQueryFilters(empty);
+    setFilterSheetOpen(false);
+  };
+
+  const filterSheet =
+    filterSheetOpen &&
+    ReactDOM.createPortal(
+      <div className="fixed inset-0 flex flex-col justify-end" style={{ zIndex: 9999 }}>
+        <div
+          className="absolute inset-0 backdrop-blur-sm"
+          style={{ background: "rgba(29, 23, 17, 0.45)" }}
+          onClick={() => setFilterSheetOpen(false)}
+        />
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Sales Filters"
+          className="relative z-10 w-full max-w-lg mx-auto rounded-t-[24px] shadow-2xl flex flex-col max-h-[88dvh] overflow-hidden"
+          style={{ background: "var(--bg-card)", borderTop: "1px solid var(--border)" }}
+        >
+          <div className="w-full flex justify-center pt-3 pb-1">
+            <div className="w-10 h-1 rounded-full" style={{ background: "var(--border-strong)" }} />
+          </div>
+          <div className="h-14 px-4 flex items-center justify-between shrink-0" style={{ borderBottom: "1px solid var(--border)" }}>
+            <div className="flex items-center gap-2">
+              <SlidersHorizontal size={18} style={{ color: "var(--accent-dark)" }} />
+              <h2 className="text-[17px] font-bold" style={{ fontFamily: "inherit", color: "var(--text-primary)" }}>
+                Sales Filters
+              </h2>
+            </div>
+            <button
+              type="button"
+              aria-label="Close filters"
+              onClick={() => setFilterSheetOpen(false)}
+              className="w-9 h-9 rounded-full flex items-center justify-center border-0 cursor-pointer"
+              style={{ background: "var(--bg-sunken)", color: "var(--text-primary)" }}
+            >
+              <X size={18} />
+            </button>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-4 space-y-4">
+            {/* Quick Presets */}
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-bold uppercase tracking-wider block" style={{ color: "var(--text-muted)" }}>
+                Quick Presets
+              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {[
+                  ["today", "Today"],
+                  ["yesterday", "Yesterday"],
+                  ["week", "7 Days"],
+                  ["month", "Month"],
+                ].map(([k, lbl]) => {
+                  const active = isPresetActive(k);
+                  return (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => applyPreset(k)}
+                      className="h-10 rounded-xl text-[12.5px] font-semibold border-0 cursor-pointer transition-colors"
+                      style={{
+                        background: active ? "var(--espresso, #2a2118)" : "var(--bg-sunken)",
+                        color: active ? "#fffdf9" : "var(--text-primary)",
+                      }}
+                    >
+                      {lbl}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Date Range */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5 min-w-0">
+                <label className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1" style={{ color: "var(--text-muted)" }}>
+                  <Calendar size={12} /> From date
+                </label>
+                <input
+                  type="date"
+                  value={draftFilters.startDate}
+                  onChange={(e) => setDraftFilters((f) => ({ ...f, startDate: e.target.value }))}
+                  className="input-field w-full min-w-0"
+                />
+              </div>
+              <div className="space-y-1.5 min-w-0">
+                <label className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1" style={{ color: "var(--text-muted)" }}>
+                  <Calendar size={12} /> To date
+                </label>
+                <input
+                  type="date"
+                  value={draftFilters.endDate}
+                  onChange={(e) => setDraftFilters((f) => ({ ...f, endDate: e.target.value }))}
+                  className="input-field w-full min-w-0"
+                />
+              </div>
+            </div>
+
+            {/* Status */}
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-bold uppercase tracking-wider block" style={{ color: "var(--text-muted)" }}>
+                Status
+              </label>
+              <select
+                value={draftFilters.status}
+                onChange={(e) => setDraftFilters((f) => ({ ...f, status: e.target.value }))}
+                className="input-field w-full"
+              >
+                <option value="">All status</option>
+                {Object.entries(STATUS).map(([k, [, l]]) => (
+                  <option key={k} value={k}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Payment */}
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-bold uppercase tracking-wider block" style={{ color: "var(--text-muted)" }}>
+                Payment
+              </label>
+              <select
+                value={draftFilters.paymentMethod}
+                onChange={(e) => setDraftFilters((f) => ({ ...f, paymentMethod: e.target.value }))}
+                className="input-field w-full"
+              >
+                <option value="">All payments</option>
+                {["cash", "upi", "card", "credit", "split", "wallet", "cheque", "other"].map((m) => (
+                  <option key={m} value={m}>
+                    {PAYMENT_LABELS[m]}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Due only toggle card */}
+            <label
+              className="flex items-center justify-between p-3.5 rounded-xl cursor-pointer"
+              style={{ background: "var(--bg-secondary)", border: "1px solid var(--border)" }}
+            >
+              <div className="flex flex-col pr-2 min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="text-[14.5px] font-semibold" style={{ color: "var(--text-primary)" }}>Due only</span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase" style={{ background: "var(--danger-light)", color: "var(--danger)" }}>
+                    Audit
+                  </span>
+                </div>
+                <span className="text-[12px]" style={{ color: "var(--text-muted)" }}>Show unpaid &amp; partial credit bills</span>
+              </div>
+              <input
+                type="checkbox"
+                checked={draftFilters.due}
+                onChange={(e) => setDraftFilters((f) => ({ ...f, due: e.target.checked }))}
+                className="h-4 w-4 accent-[#785a00] shrink-0"
+              />
+            </label>
+          </div>
+
+          <div
+            className="p-4 flex gap-3 items-center shrink-0"
+            style={{
+              borderTop: "1px solid var(--border)",
+              background: "var(--bg-card)",
+              paddingBottom: "calc(16px + env(safe-area-inset-bottom, 0px))",
+            }}
+          >
+            <button
+              type="button"
+              onClick={clearAllFilters}
+              className="w-1/3 h-12 rounded-xl font-semibold text-[14px] flex items-center justify-center gap-1.5 border-0 cursor-pointer"
+              style={{ background: "var(--bg-sunken)", color: "var(--text-secondary)" }}
+            >
+              <RotateCcw size={15} />
+              <span>Clear</span>
+            </button>
+            <button
+              type="button"
+              onClick={applyDraftFilters}
+              className="flex-1 h-12 rounded-xl font-semibold text-[14.5px] flex items-center justify-center gap-2 border-0 cursor-pointer"
+              style={{ background: "var(--espresso, #2a2118)", color: "#fffdf9" }}
+            >
+              <span>Apply filters</span>
+              <Check size={16} />
+            </button>
+          </div>
+        </div>
+      </div>,
+      document.body,
+    );
 
   return (
     <Page>
-      <SectionHeader
-        title="Sales History"
-        subtitle={`${total} bills${summary ? ` · ${formatCurrency(summary.totalAmount)}${summary.dueAmount > 0 ? ` · due ${formatCurrency(summary.dueAmount)}` : ""}` : ""}`}
-        actions={
-          <button className="btn-ghost" onClick={exportCSV} disabled={!bills.length}>
-            <Download size={13} /> Export
-          </button>
-        }
-      />
+      {/* Header Row + Full-Width Summary Pills */}
+      <div className="flex flex-col gap-2.5 mb-4">
+        <div className="flex items-center justify-between gap-3">
+          <h1
+            className="min-w-0 truncate"
+            style={{
+              fontFamily: "inherit",
+              fontSize: "clamp(23px, 5vw, 28px)",
+              fontWeight: 700,
+              color: "var(--text-primary)",
+              letterSpacing: "-0.02em",
+              lineHeight: 1.2,
+            }}
+          >
+            Sales History
+          </h1>
 
-      <div className="card" style={{ padding: "12px 16px", marginBottom: 16, display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
+          <button
+            type="button"
+            onClick={exportCSV}
+            disabled={!bills.length}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[12.5px] font-semibold shrink-0 cursor-pointer active:scale-95 transition-all"
+            style={{
+              background: "var(--bg-card)",
+              border: "1px solid var(--border)",
+              color: "var(--text-primary)",
+              boxShadow: "var(--shadow)",
+              opacity: !bills.length ? 0.5 : 1,
+            }}
+          >
+            <Download size={15} style={{ color: "var(--accent-dark)" }} />
+            <span>Export</span>
+          </button>
+        </div>
+
+        <div className="flex items-center flex-wrap gap-1.5 tabular-nums">
+          <span
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-semibold"
+            style={{ background: "var(--bg-sunken)", color: "var(--text-secondary)", whiteSpace: "nowrap", overflowWrap: "normal" }}
+          >
+            <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: "var(--accent)" }} />
+            <span style={{ whiteSpace: "nowrap", overflowWrap: "normal" }}>{total} {total === 1 ? "bill" : "bills"}</span>
+          </span>
+          {summary && (
+            <span
+              className="inline-flex items-center px-2.5 py-1 rounded-full text-[11.5px] font-semibold font-mono"
+              style={{ background: "var(--bg-sunken)", color: "var(--text-primary)", whiteSpace: "nowrap", overflowWrap: "normal" }}
+            >
+              {formatCurrency(summary.totalAmount)}
+            </span>
+          )}
+          {summary && summary.dueAmount > 0 && (
+            <span
+              className="inline-flex items-center px-2.5 py-1 rounded-full text-[11.5px] font-semibold font-mono"
+              style={{ background: "var(--danger-light)", color: "var(--danger)", whiteSpace: "nowrap", overflowWrap: "normal" }}
+            >
+              due {formatCurrency(summary.dueAmount)}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Mobile Search + Filter Sheet Trigger */}
+      <div
+        className="md:hidden rounded-2xl p-3 mb-3.5 flex flex-col gap-2.5"
+        style={{ background: "var(--bg-card)", border: "1px solid var(--border)", boxShadow: "var(--shadow)" }}
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          <div
+            className="relative flex-1 min-w-0 flex items-center h-11 rounded-xl px-3 gap-2"
+            style={{ background: "var(--bg-secondary)", border: "1px solid var(--border)" }}
+          >
+            <Search size={16} style={{ color: "var(--text-muted)", flexShrink: 0 }} />
+            <input
+              type="text"
+              value={filters.search}
+              onChange={(e) => setFilter("search", e.target.value)}
+              placeholder="Search bill #, customer..."
+              className="w-full min-w-0 bg-transparent border-0 outline-none text-[14px]"
+              style={{ color: "var(--text-primary)" }}
+            />
+            {filters.search && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => setFilter("search", "")}
+                className="w-6 h-6 rounded-full flex items-center justify-center bg-transparent border-0 cursor-pointer shrink-0"
+                style={{ color: "var(--text-muted)" }}
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={openFilterSheet}
+            aria-label="Filter sales"
+            className="relative w-11 h-11 rounded-xl flex items-center justify-center cursor-pointer active:scale-95 transition-transform shrink-0"
+            style={{
+              background: activeFilterCount > 0 ? "var(--espresso, #2a2118)" : "var(--bg-secondary)",
+              color: activeFilterCount > 0 ? "#ffffff" : "var(--text-secondary)",
+              border: "1px solid var(--border)",
+            }}
+          >
+            <SlidersHorizontal size={18} />
+            {activeFilterCount > 0 && (
+              <span
+                className="absolute -top-1 -right-1 w-4 h-4 rounded-full text-[10px] font-bold flex items-center justify-center"
+                style={{ background: "var(--accent)", color: "#ffffff" }}
+              >
+                {activeFilterCount}
+              </span>
+            )}
+          </button>
+        </div>
+
+        {/* Active filter pills on mobile */}
+        {activeFilterCount > 0 && (
+          <div className="flex items-center flex-wrap gap-1.5 pt-0.5">
+            {(filters.startDate || filters.endDate) && (
+              <button
+                type="button"
+                onClick={() => {
+                  const next = { ...filters, startDate: "", endDate: "" };
+                  setFilters(next);
+                  setPage(1);
+                  setQueryFilters(next);
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border-0 cursor-pointer"
+                style={{ background: "var(--bg-sunken)", color: "var(--text-primary)", whiteSpace: "nowrap" }}
+              >
+                <span>{filters.startDate || "…"} → {filters.endDate || "…"}</span>
+                <X size={12} />
+              </button>
+            )}
+            {filters.status && (
+              <button
+                type="button"
+                onClick={() => setFilter("status", "")}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border-0 cursor-pointer"
+                style={{ background: "var(--bg-sunken)", color: "var(--text-primary)", whiteSpace: "nowrap" }}
+              >
+                <span>{STATUS[filters.status]?.[1] || filters.status}</span>
+                <X size={12} />
+              </button>
+            )}
+            {filters.paymentMethod && (
+              <button
+                type="button"
+                onClick={() => setFilter("paymentMethod", "")}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border-0 cursor-pointer"
+                style={{ background: "var(--bg-sunken)", color: "var(--text-primary)", whiteSpace: "nowrap" }}
+              >
+                <span>{PAYMENT_LABELS[filters.paymentMethod] || filters.paymentMethod}</span>
+                <X size={12} />
+              </button>
+            )}
+            {filters.due && (
+              <button
+                type="button"
+                onClick={() => setFilter("due", false)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border-0 cursor-pointer"
+                style={{ background: "var(--danger-light)", color: "var(--danger)", whiteSpace: "nowrap" }}
+              >
+                <span>Due only</span>
+                <X size={12} />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={clearAllFilters}
+              className="text-[11px] font-semibold bg-transparent border-0 cursor-pointer px-1.5 py-1"
+              style={{ color: "var(--accent-dark)", whiteSpace: "nowrap" }}
+            >
+              Clear all
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Desktop Inline Filters */}
+      <div className="hidden md:flex card" style={{ padding: "12px 16px", marginBottom: 16, flexWrap: "wrap", gap: 10, alignItems: "center" }}>
         <SearchInput value={filters.search} onChange={(v) => setFilter("search", v)} placeholder="Bill no, customer, phone…" className="filter-control" />
         <input type="date" value={filters.startDate} onChange={(e) => setFilter("startDate", e.target.value)} className="input-field filter-control" />
         <input type="date" value={filters.endDate} onChange={(e) => setFilter("endDate", e.target.value)} className="input-field filter-control" />
@@ -142,27 +577,81 @@ export default function Transactions() {
         <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, color: "var(--text-secondary)" }}>
           <input type="checkbox" checked={filters.due} onChange={(e) => setFilter("due", e.target.checked)} style={{ accentColor: "var(--accent)" }} /> Due only
         </label>
-        <button
-          className="btn-ghost"
-          style={{ padding: "8px 12px" }}
-          onClick={() => {
-            const f = { search: "", startDate: "", endDate: "", status: "", paymentMethod: "", due: false };
-            setFilters(f);
-            setPage(1);
-            load(1, f);
-          }}
-        >
+        <button className="btn-ghost" style={{ padding: "8px 12px" }} onClick={clearAllFilters}>
           Clear
         </button>
       </div>
 
-      <div className="card" style={{ overflow: "hidden" }}>
-        {loading ? (
-          <PageLoader />
-        ) : bills.length === 0 ? (
-          <EmptyState icon={FileText} title="No bills found" description="Bills appear here after checkout" />
-        ) : (
-          <>
+      {filterSheet}
+
+      {loading ? (
+        <div className="card p-6"><PageLoader /></div>
+      ) : bills.length === 0 ? (
+        <div className="card"><EmptyState icon={FileText} title="No bills found" description="Bills appear here after checkout" /></div>
+      ) : (
+        <>
+          {/* Mobile Transaction Cards */}
+          <div className="flex flex-col gap-2.5 md:hidden tabular-nums">
+            {bills.map((bill) => {
+              const [tone, label] = STATUS[bill.status] || ["neutral", bill.status];
+              return (
+                <div
+                  key={bill.id}
+                  onClick={() => openBill(bill)}
+                  className="rounded-2xl p-3.5 shadow-sm flex flex-col gap-2.5 cursor-pointer active:scale-[0.99] transition-transform"
+                  style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono text-[13.5px] font-bold" style={{ color: "var(--text-primary)" }}>{bill.billNumber}</span>
+                        <Pill tone={tone}>{label}</Pill>
+                      </div>
+                      <p className="text-[12px] mt-1 font-medium" style={{ color: "var(--text-muted)" }}>
+                        {formatDateTime(bill.createdAt)}
+                      </p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <span className="font-mono text-[15.5px] font-bold block" style={{ color: "var(--text-primary)", whiteSpace: "nowrap", overflowWrap: "normal" }}>
+                        {formatCurrency(bill.totalAmount)}
+                      </span>
+                      {num(bill.dueAmount) > 0 && (
+                        <span className="text-[11px] font-mono font-semibold block mt-0.5" style={{ color: "var(--danger)", whiteSpace: "nowrap", overflowWrap: "normal" }}>
+                          due {formatCurrency(bill.dueAmount)}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="pt-2.5 flex items-center justify-between flex-wrap text-[12px] gap-x-2 gap-y-1" style={{ borderTop: "1px solid var(--border)" }}>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="font-semibold truncate" style={{ color: "var(--text-primary)" }}>
+                        {bill.customerName || "Walk-in Customer"}
+                      </span>
+                      {bill.customerPhone && (
+                        <span className="font-mono text-[11px] shrink-0" style={{ color: "var(--text-muted)", whiteSpace: "nowrap", overflowWrap: "normal" }}>
+                          ({bill.customerPhone})
+                        </span>
+                      )}
+                      <span style={{ color: "var(--text-muted)" }}>•</span>
+                      <span className="shrink-0" style={{ color: "var(--text-muted)", whiteSpace: "nowrap", overflowWrap: "normal" }}>
+                        {bill.items?.length || 0} {bill.items?.length === 1 ? "item" : "items"}
+                      </span>
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium shrink-0" style={{ color: "var(--text-primary)", whiteSpace: "nowrap", overflowWrap: "normal" }}>
+                      <span className="w-2 h-2 rounded-full shrink-0" style={{ background: paymentColor(bill.paymentMethod) }} />
+                      {PAYMENT_LABELS[bill.paymentMethod] || bill.paymentMethod}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+            <div className="card overflow-hidden mt-1">
+              <Pagination page={page} pages={pages} onChange={setPage} />
+            </div>
+          </div>
+
+          {/* Desktop Table */}
+          <div className="hidden md:block card" style={{ overflow: "hidden" }}>
             <Table minWidth={820}>
               <thead>
                 <tr>
@@ -180,7 +669,6 @@ export default function Transactions() {
                   const [tone, label] = STATUS[bill.status] || ["neutral", bill.status];
                   return (
                     <tr key={bill.id} className="table-row-hover" onClick={() => openBill(bill)} style={{ cursor: "pointer" }}>
-                      {/* `label` + `primary` drive the mobile card layout — see .table-stack */}
                       <Td primary mono style={{ fontWeight: 500 }}>
                         {bill.billNumber}
                       </Td>
@@ -213,9 +701,9 @@ export default function Transactions() {
               </tbody>
             </Table>
             <Pagination page={page} pages={pages} onChange={setPage} />
-          </>
-        )}
-      </div>
+          </div>
+        </>
+      )}
 
       {/* Detail modal */}
       <Modal isOpen={!!selected && !returnOpen && !cancelOpen} onClose={() => setSelected(null)} title={selected?.billNumber} maxWidth={620}>
@@ -374,7 +862,7 @@ export default function Transactions() {
         onDone={(updated) => {
           setReturnOpen(false);
           setSelected(updated);
-          load(page, filters);
+          load(page, queryFilters);
         }}
       />
     </Page>
