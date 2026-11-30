@@ -42,7 +42,6 @@ const defaultSettings = (businessName = "FreshMart Superstore", overrides = {}) 
   roundOff: true,
   invoicePrefix: "INV",
   returnPrefix: "RET",
-  allowNegativeStock: false,
   allowCreditSale: true,
   requireCustomerForCredit: true,
   cashierCanDiscount: true,
@@ -805,6 +804,7 @@ async function installMockApi(page, state = createMockState()) {
         supportPhone: state.platform.supportPhone,
         supportEmail: state.platform.supportEmail,
         allowSignup: state.platform.allowSignup,
+        hasInviteCode: !state.platform.allowSignup && !!String(state.platform.signupInviteCode || state.platform.inviteCode || "").trim(),
         trialDays: state.platform.trialDays,
         defaultAccentColor: state.platform.defaultAccentColor,
         defaultThemeMode: state.platform.defaultThemeMode,
@@ -813,7 +813,9 @@ async function installMockApi(page, state = createMockState()) {
     }
 
     // ── Auth Routes ──────────────────────────────────────────────────────────
-    if (method === "GET" && path === "/auth/csrf") return ok({ csrfToken: "test-csrf-token" });
+    if (method === "GET" && path === "/auth/csrf") {
+      return route.fulfill({ json: { success: true, csrfToken: "test-csrf-token" } });
+    }
 
     if (method === "GET" && path === "/auth/me") {
       const u = currentUser();
@@ -851,6 +853,14 @@ async function installMockApi(page, state = createMockState()) {
         user: buildLoginUser(u),
         shop: u.isSuperAdmin ? null : activeShop(),
       });
+    }
+
+    if (method === "POST" && path === "/auth/validate-invite") {
+      const expectedCode = state.platform.signupInviteCode || state.platform.inviteCode;
+      if (!state.platform.allowSignup && (!body.inviteCode || String(body.inviteCode).trim() !== expectedCode)) {
+        return fail(403, "Invalid invitation code. Check it and try again.");
+      }
+      return ok({ valid: true }, "Invitation code verified");
     }
 
     if (method === "POST" && path === "/auth/register") {
@@ -1890,6 +1900,16 @@ async function installMockApi(page, state = createMockState()) {
     // Bills / POS
     if (path === "/bills/preview" && method === "POST") {
       const items = Array.isArray(body.items) ? body.items : [];
+      const prices = items
+        .map((item) => {
+          const product = db.products.find((candidate) => candidate.id === parseInt(item.productId, 10) && candidate.isActive);
+          return product ? { productId: product.id, price: product.price, taxRate: product.taxRate } : null;
+        })
+        .filter(Boolean);
+      const foundIds = new Set(prices.map((price) => price.productId));
+      const unavailableProductIds = [...new Set(items.map((item) => parseInt(item.productId, 10)))].filter(
+        (id) => !foundIds.has(id),
+      );
       const lines = items
         .map((it) => {
           const p = db.products.find((x) => x.id === parseInt(it.productId, 10) && x.isActive);
@@ -1904,7 +1924,7 @@ async function installMockApi(page, state = createMockState()) {
         roundOff: db.settings.roundOff,
       });
       delete calc.lines;
-      return ok(calc);
+      return ok({ ...calc, prices, unavailableProductIds });
     }
 
     if (path === "/bills/held" && method === "GET") {
@@ -1948,7 +1968,7 @@ async function installMockApi(page, state = createMockState()) {
         const p = db.products.find((x) => x.id === parseInt(it.productId, 10) && x.isActive);
         if (!p) return fail(400, "Product not found");
         const qty = round3(num(it.quantity));
-        if (!db.settings.allowNegativeStock && num(p.quantity) < qty) {
+        if (num(p.quantity) < qty) {
           return fail(400, `Insufficient stock for ${p.name} (Available: ${p.quantity})`);
         }
         lines.push({ product: p, price: p.price, quantity: qty, discount: num(it.discount), taxRate: p.taxRate });
@@ -2193,11 +2213,39 @@ async function installMockApi(page, state = createMockState()) {
       const id = parseInt(billReturnMatch[1], 10);
       const bill = db.bills.find((b) => b.id === id);
       if (!bill) return fail(404, "Bill not found");
+      const clientRef = typeof body.clientRef === "string" ? body.clientRef.slice(0, 64) : null;
+      if (clientRef) {
+        const existing = db.saleReturns.find((r) => r.billId === bill.id && r.clientRef === clientRef);
+        if (existing) {
+          return route.fulfill({
+            status: 200,
+            json: {
+              success: true,
+              message: "Return already saved",
+              data: { bill, returnNumber: existing.returnNumber, amount: existing.totalAmount },
+              duplicate: true,
+            },
+          });
+        }
+      }
       const reqItems = (Array.isArray(body.items) ? body.items : []).filter((i) => num(i.quantity) > 0);
       if (!reqItems.length) return fail(400, "Select at least one item to return");
       const refundMethod = body.refundMethod || "cash";
       if (!bill.customerId && (refundMethod === "adjust_due" || refundMethod === "store_credit")) {
         return fail(400, "Customer required for adjust_due / store_credit");
+      }
+      if (refundMethod === "cash") {
+        const priorMoneyRefunds = db.saleReturns
+          .filter((r) => r.billId === bill.id && ["cash", "upi", "card"].includes(r.refundMethod))
+          .reduce((sum, r) => sum + num(r.totalAmount), 0);
+        const available = round2(Math.max(0, num(bill.paidAmount) - priorMoneyRefunds));
+        const requestedTotal = round2(reqItems.reduce((sum, r) => {
+          const item = bill.items.find((x) => x.id === parseInt(r.billItemId, 10));
+          return item ? sum + (num(item.totalPrice) / num(item.quantity)) * num(r.quantity) : sum;
+        }, 0));
+        if (requestedTotal > available + 0.001) {
+          return fail(400, `Cash refund exceeds the amount collected. Maximum cash refund available is ${available.toFixed(2)}`);
+        }
       }
       const retNum = `${db.settings.returnPrefix || "RET"}-${pad(db.seq.returnSeq++)}`;
       let total = 0;
@@ -2245,6 +2293,7 @@ async function installMockApi(page, state = createMockState()) {
       db.saleReturns.unshift({
         id: db.nextId.saleReturn++,
         returnNumber: retNum,
+        clientRef,
         billId: bill.id,
         billNumber: bill.billNumber,
         customerId: bill.customerId,

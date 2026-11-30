@@ -60,11 +60,11 @@ const SECTIONS = [
   {
     title: "Sell",
     items: [
-      { to: "/dashboard", icon: LayoutDashboard, label: "Dashboard" },
+      { to: "/dashboard", icon: LayoutDashboard, label: "Dashboard", roles: ["owner", "manager"] },
       { to: "/billing", icon: ShoppingCart, label: "Billing" },
       { to: "/transactions", icon: FileText, label: "Sales History" },
       { to: "/customers", icon: Users, label: "Customers" },
-      { to: "/day-end", icon: Calculator, label: "Day Closing" },
+      { to: "/day-end", icon: Calculator, label: "Day Closing", roles: ["owner", "manager"] },
     ],
   },
   {
@@ -206,7 +206,7 @@ function SidebarBody({ collapsed, onClose }) {
         )}
       </div>
 
-      <nav style={{ flex: 1, padding: "10px 8px", display: "flex", flexDirection: "column", gap: 1, overflowY: "auto" }}>
+      <nav style={{ flex: 1, minHeight: 0, padding: "10px 8px", display: "flex", flexDirection: "column", gap: 1, overflowY: "auto" }}>
         {sections.map((section) => {
           const items = section.items.filter((i) => !i.roles || can(...i.roles));
           if (!items.length) return null;
@@ -285,13 +285,28 @@ export default function Sidebar() {
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem("sidebarCollapsed") === "1");
   const [mobileOpen, setMobileOpen] = useState(false);
   const { pathname } = useLocation();
-  const { settings } = useSettings();
-  const { shop } = useAuth();
+  const { settings, platform } = useSettings();
+  const { shop, isPlatformOnly, user, can } = useAuth();
 
   const toggle = () => {
     localStorage.setItem("sidebarCollapsed", collapsed ? "0" : "1");
     setCollapsed(!collapsed);
   };
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const previousWidth = root.style.getPropertyValue("--desktop-sidebar-width");
+    root.style.setProperty("--desktop-sidebar-width", collapsed ? "58px" : "212px");
+    return () => {
+      if (previousWidth) root.style.setProperty("--desktop-sidebar-width", previousWidth);
+      else root.style.removeProperty("--desktop-sidebar-width");
+    };
+  }, [collapsed]);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("platform-admin", isPlatformOnly);
+    return () => document.documentElement.classList.remove("platform-admin");
+  }, [isPlatformOnly]);
 
   // Close on navigation (a tap on a link) and on Escape, and stop the page behind the
   // drawer from scrolling under it.
@@ -299,63 +314,240 @@ export default function Sidebar() {
   useEffect(() => {
     if (!mobileOpen) return undefined;
     const onKey = (e) => e.key === "Escape" && setMobileOpen(false);
+    const onResize = () => window.innerWidth > 860 && setMobileOpen(false);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     window.addEventListener("keydown", onKey);
+    window.addEventListener("resize", onResize);
     return () => {
       document.body.style.overflow = prev;
       window.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", onResize);
     };
   }, [mobileOpen]);
 
   return (
     <>
-      {/* Mobile top bar. The old build had only a floating button, so every page needed
-          its own guesswork padding to avoid it covering the title. A real bar reserves
-          the space once, and shows which shop the till belongs to. */}
-      <div
-        className="md:hidden no-print flex items-center"
-        style={{
-          position: "fixed",
-          top: 0,
-          left: 0,
-          right: 0,
-          height: 46,
-          zIndex: 50,
-          alignItems: "center",
-          gap: 10,
-          padding: "0 12px",
-          background: "var(--bg-card)",
-          borderBottom: "1px solid var(--border)",
-        }}
-      >
-        <button
-          onClick={() => setMobileOpen(true)}
-          aria-label="Open menu"
-          aria-expanded={mobileOpen}
+      {isPlatformOnly ? (
+        <nav className="admin-mobile-bottom-nav no-print" aria-label="Admin navigation">
+          {[
+            { to: "/admin", icon: LayoutDashboard, label: "Dashboard", end: true },
+            { to: "/admin/businesses", icon: Store, label: "Businesses" },
+            { to: "/admin/subscriptions", icon: CreditCard, label: "Subscripts" },
+            { to: "/admin/users", icon: Users, label: "Users" },
+          ].map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.end}
+              className={({ isActive }) => (isActive ? "active" : "")}
+            >
+              <item.icon size={20} />
+              <span>{item.label}</span>
+            </NavLink>
+          ))}
+          <button type="button" onClick={() => setMobileOpen(true)} aria-label="Open more admin navigation">
+            <Menu size={20} />
+            <span>More</span>
+          </button>
+        </nav>
+      ) : (
+        <nav className="admin-mobile-bottom-nav no-print" aria-label="POS navigation">
+          {[
+            ...(can("owner", "manager") ? [{ to: "/dashboard", icon: LayoutDashboard, label: "Dashboard" }] : []),
+            { to: "/billing", icon: ShoppingCart, label: "Billing" },
+            { to: "/transactions", icon: FileText, label: "Sales" },
+            ...(can("owner", "manager") ? [{ to: "/stock", icon: Package, label: "Stock" }] : []),
+          ].map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              className={({ isActive }) => (isActive ? "active" : "")}
+            >
+              <item.icon size={20} />
+              <span>{item.label}</span>
+            </NavLink>
+          ))}
+          <button type="button" onClick={() => setMobileOpen(true)} aria-label="Open more POS navigation">
+            <Menu size={20} />
+            <span>More</span>
+          </button>
+        </nav>
+      )}
+      {isPlatformOnly ? (
+        <header
+          className="admin-mobile-header no-print"
           style={{
-            padding: 7,
-            background: "transparent",
-            border: "1px solid var(--border)",
-            borderRadius: 8,
-            cursor: "pointer",
-            color: "var(--text-secondary)",
-            display: "flex",
-            flexShrink: 0,
+            position: "fixed",
+            top: 0,
+            left: 0,
+            right: 0,
+            height: "calc(64px + env(safe-area-inset-top, 0px))",
+            paddingTop: "env(safe-area-inset-top, 0px)",
+            zIndex: 50,
+            alignItems: "center",
+            justifyContent: "space-between",
+            paddingLeft: 16,
+            paddingRight: 16,
+            background: "rgba(253, 249, 243, 0.88)",
+            backdropFilter: "blur(18px)",
+            WebkitBackdropFilter: "blur(18px)",
+            boxShadow: "0 1px 8px rgba(0, 0, 0, 0.04)",
           }}
         >
-          <Menu size={17} />
-        </button>
-        <span
-          className="truncate-1"
-          style={{ fontSize: 13.5, fontWeight: 500, color: "var(--text-primary)", minWidth: 0 }}
+          <button
+            onClick={() => setMobileOpen(true)}
+            aria-label="Open menu"
+            aria-expanded={mobileOpen}
+            style={{
+              width: 44,
+              height: 44,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              borderRadius: 10,
+              border: "none",
+              background: "transparent",
+              color: "#1c1c18",
+              cursor: "pointer",
+            }}
+          >
+            <Menu size={22} />
+          </button>
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+              <Crown size={16} color="#785a00" />
+              <span style={{ fontSize: 17, fontWeight: 700, letterSpacing: "-0.01em", color: "#130b05", lineHeight: 1.2 }}>
+                {platform.platformName || "SuperMart POS"}
+              </span>
+            </div>
+            <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.1em", color: "#785a00", textTransform: "uppercase" }}>
+              ADMIN PANEL
+            </span>
+          </div>
+          <div style={{ width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "flex-end" }}>
+            <div
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: "50%",
+                background: "#130b05",
+                color: "#ffffff",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                fontSize: 13,
+                fontWeight: 700,
+              }}
+            >
+              {user?.username?.[0]?.toUpperCase() || "A"}
+            </div>
+          </div>
+        </header>
+      ) : (
+        <header
+          className="mobile-nav-bar no-print"
+          style={{
+            position: "fixed",
+            top: 0,
+            left: 0,
+            right: 0,
+            height: "calc(64px + env(safe-area-inset-top, 0px))",
+            paddingTop: "env(safe-area-inset-top, 0px)",
+            zIndex: 50,
+            alignItems: "center",
+            justifyContent: "space-between",
+            paddingLeft: 16,
+            paddingRight: 16,
+            background: "var(--bg)",
+            backdropFilter: "blur(18px)",
+            WebkitBackdropFilter: "blur(18px)",
+            borderBottom: "1px solid var(--border)",
+            boxShadow: "0 2px 8px -2px rgba(42,33,24,0.04)",
+          }}
         >
-          {settings.businessName || shop?.name || "SuperMart"}
-        </span>
-      </div>
+          <button
+            onClick={() => setMobileOpen(true)}
+            aria-label="Open menu"
+            aria-expanded={mobileOpen}
+            style={{
+              width: 44,
+              height: 44,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              borderRadius: 10,
+              border: "none",
+              background: "transparent",
+              color: "var(--text-primary)",
+              cursor: "pointer",
+              flexShrink: 0,
+            }}
+          >
+            <Menu size={22} />
+          </button>
+          <div style={{ display: "flex", alignItems: "center", gap: 9, minWidth: 0 }}>
+            <div
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: 10,
+                background: "var(--accent)",
+                color: "var(--accent-contrast)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                flexShrink: 0,
+                boxShadow: "0 2px 6px rgba(var(--accent-rgb), 0.25)",
+              }}
+            >
+              <ShoppingCart size={17} />
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", lineHeight: 1.1, minWidth: 0 }}>
+              <span
+                className="truncate-1"
+                style={{ fontSize: 16, fontWeight: 700, color: "var(--text-primary)", maxWidth: "46vw" }}
+              >
+                {settings.businessName || shop?.name || "SuperMart"}
+              </span>
+              <span
+                style={{
+                  fontSize: 9.5,
+                  fontWeight: 700,
+                  letterSpacing: "0.18em",
+                  textTransform: "uppercase",
+                  color: "var(--text-muted)",
+                  marginTop: 2,
+                }}
+              >
+                {settings.tagline || "POINT OF SALE"}
+              </span>
+            </div>
+          </div>
+          <div style={{ width: 44, height: 44, display: "flex", alignItems: "center", justifyContent: "flex-end", flexShrink: 0 }}>
+            <div
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: "50%",
+                background: "var(--espresso, #2a2118)",
+                color: "#fffdf9",
+                border: "1px solid rgba(var(--accent-rgb), 0.35)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                fontSize: 13,
+                fontWeight: 700,
+              }}
+            >
+              {user?.username?.[0]?.toUpperCase() || "S"}
+            </div>
+          </div>
+        </header>
+      )}
 
       {mobileOpen && (
-        <div className="md:hidden" style={{ position: "fixed", inset: 0, zIndex: 60 }}>
+        <div className="mobile-nav-layer" style={{ position: "fixed", inset: 0, zIndex: 60 }}>
           <div
             style={{ position: "absolute", inset: 0, background: "var(--overlay)", backdropFilter: "blur(5px)" }}
             onClick={() => setMobileOpen(false)}
@@ -387,7 +579,7 @@ export default function Sidebar() {
       )}
 
       <aside
-        className="hidden md:block no-print"
+        className="desktop-sidebar no-print"
         style={{
           width: collapsed ? 58 : 212,
           flexShrink: 0,

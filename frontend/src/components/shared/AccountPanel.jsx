@@ -4,28 +4,11 @@
 // only way for a user to change their own password.
 import React, { useState } from "react";
 import toast from "react-hot-toast";
-import { Save, Key } from "lucide-react";
+import { Save, Key, Eye, EyeOff, Mail, Phone, User, ShieldCheck, Lock, Info, BadgeCheck, CreditCard } from "lucide-react";
 import { authAPI } from "../../services/api";
 import { useAuth } from "../../context/AuthContext";
 import { formatDate, getErrorMessage, ROLE_LABELS } from "../../utils/helpers";
-import { Grid, Field, Spinner } from "./UI";
-
-// A value the user can read but not change — deliberately not an input box
-const readOnlyValue = {
-  padding: "9px 0",
-  fontSize: 14,
-  fontWeight: 500,
-  color: "var(--text-primary)",
-  wordBreak: "break-word",
-};
-
-export const Section = ({ title, description, children }) => (
-  <div className="card" style={{ padding: "20px 22px", marginBottom: 16 }}>
-    <h3 style={{ fontSize: 17, color: "var(--text-primary)" }}>{title}</h3>
-    {description && <p style={{ fontSize: 12.5, color: "var(--text-muted)", marginTop: 3 }}>{description}</p>}
-    <div style={{ marginTop: 16 }}>{children}</div>
-  </div>
-);
+import { Spinner } from "./UI";
 
 /**
  * @param {boolean} showSubscription  shop plan summary — off in the admin panel, where the
@@ -35,6 +18,7 @@ export default function AccountPanel({ showSubscription = true }) {
   const { user, shop, setUser, isSuperAdmin } = useAuth();
   const [profile, setProfile] = useState({ username: user?.username || "", phone: user?.phone || "" });
   const [pw, setPw] = useState({ currentPassword: "", newPassword: "", confirm: "" });
+  const [showPw, setShowPw] = useState({ current: false, next: false, confirm: false });
   const [busy, setBusy] = useState("");
 
   const saveProfile = async () => {
@@ -71,89 +55,209 @@ export default function AccountPanel({ showSubscription = true }) {
     }
   };
 
-  return (
-    <>
-      <Section title="Profile">
-        <Grid cols={2}>
-          <Field label="Name">
-            <input className="input-field" value={profile.username} onChange={(e) => setProfile({ ...profile, username: e.target.value })} />
-          </Field>
-          <Field label="Phone">
-            <input className="input-field" value={profile.phone || ""} onChange={(e) => setProfile({ ...profile, phone: e.target.value })} />
-          </Field>
-          {/* Email is the login identity and role is granted by the owner, so neither can be
-              edited here. They used to render as empty-looking disabled inputs, which read as
-              broken fields — shown as plain read-only values with the reason instead. */}
-          <Field label="Email (login)" hint="Cannot be changed — this is your login">
-            <p style={readOnlyValue}>{user?.email || "—"}</p>
-          </Field>
-          <Field label="Role" hint={isSuperAdmin ? "Platform administrator" : "Set by the business owner under Staff"}>
-            <p style={readOnlyValue}>{isSuperAdmin ? "Platform admin" : ROLE_LABELS[user?.role] || user?.role || "—"}</p>
-          </Field>
-        </Grid>
-        <button className="btn-primary" style={{ marginTop: 14 }} onClick={saveProfile} disabled={busy === "profile"}>
-          {busy === "profile" ? <Spinner size={13} color="var(--bg)" /> : <Save size={13} />} Save profile
-        </button>
-      </Section>
+  const canUpdatePw = pw.currentPassword.length > 0 && pw.newPassword.length >= 6 && pw.newPassword === pw.confirm;
 
-      <Section title="Change password">
-        <Grid cols={3}>
-          <Field label="Current password">
-            <input
-              type="password"
-              className="input-field"
-              value={pw.currentPassword}
-              onChange={(e) => setPw({ ...pw, currentPassword: e.target.value })}
-              autoComplete="current-password"
-            />
-          </Field>
-          <Field label="New password">
-            <input
-              type="password"
-              className="input-field"
-              value={pw.newPassword}
-              onChange={(e) => setPw({ ...pw, newPassword: e.target.value })}
-              autoComplete="new-password"
-            />
-          </Field>
-          <Field label="Confirm new password">
-            <input
-              type="password"
-              className="input-field"
-              value={pw.confirm}
-              onChange={(e) => setPw({ ...pw, confirm: e.target.value })}
-              autoComplete="new-password"
-            />
-          </Field>
-        </Grid>
-        <button className="btn-primary" style={{ marginTop: 14 }} onClick={changePassword} disabled={busy === "pw" || !pw.currentPassword}>
-          {busy === "pw" ? <Spinner size={13} color="var(--bg)" /> : <Key size={13} />} Update password
+  return (
+    <div className="space-y-4">
+      {/* PROFILE CARD */}
+      <section className="bg-white rounded-2xl p-5 shadow-sm flex flex-col gap-5">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <BadgeCheck size={21} className="text-[#785a00]" />
+            <h2 className="text-[20px] font-semibold text-[#130b05]">Profile</h2>
+          </div>
+          <span className="text-[11px] font-bold text-[#785a00] bg-[#fdd272]/35 px-2.5 py-0.5 rounded-full uppercase tracking-wider">
+            Active
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="flex flex-col gap-1.5">
+            <label className="text-[14px] font-semibold text-[#130b05]" htmlFor="account-name">
+              Name
+            </label>
+            <div className="relative flex items-center">
+              <input
+                id="account-name"
+                type="text"
+                value={profile.username}
+                onChange={(e) => setProfile({ ...profile, username: e.target.value })}
+                className="w-full h-12 px-3.5 pr-10 bg-[#f7f3ed] text-[#130b05] text-[15px] rounded-xl border-0 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#2a2118]"
+              />
+              <User size={18} className="absolute right-3 text-[#7f756e] pointer-events-none" />
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label className="text-[14px] font-semibold text-[#130b05]" htmlFor="account-phone">
+              Phone
+            </label>
+            <div className="relative flex items-center">
+              <input
+                id="account-phone"
+                type="tel"
+                placeholder="e.g. +91 98765 43210"
+                value={profile.phone || ""}
+                onChange={(e) => setProfile({ ...profile, phone: e.target.value })}
+                className="w-full h-12 px-3.5 pr-10 bg-[#f7f3ed] text-[#130b05] placeholder:text-[#7f756e] text-[15px] rounded-xl border-0 tabular-nums focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#2a2118]"
+              />
+              <Phone size={18} className="absolute right-3 text-[#7f756e] pointer-events-none" />
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label className="text-[14px] font-semibold text-[#130b05]">Email (login)</label>
+            <div className="h-12 px-3.5 bg-[#ebe8e2]/70 rounded-xl flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Mail size={17} className="text-[#7f756e] shrink-0" />
+                <span className="text-[14px] text-[#130b05] font-bold truncate">{user?.email || "—"}</span>
+              </div>
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#785a00] bg-[#ffdf9c]/70 px-2 py-0.5 rounded-full shrink-0">
+                <Lock size={12} />
+                <span>Verified</span>
+              </span>
+            </div>
+            <p className="text-[12px] text-[#7f756e] pl-1 flex items-center gap-1">
+              <Info size={13} />
+              <span>Cannot be changed — this is your login</span>
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label className="text-[14px] font-semibold text-[#130b05]">Role</label>
+            <div className="h-12 px-3.5 bg-[#ebe8e2]/70 rounded-xl flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <ShieldCheck size={17} className="text-[#785a00]" />
+                <span className="text-[14px] text-[#130b05] font-bold">
+                  {isSuperAdmin ? "Platform admin" : ROLE_LABELS[user?.role] || user?.role || "—"}
+                </span>
+              </div>
+              {isSuperAdmin && (
+                <span className="text-[11px] px-2 py-0.5 rounded bg-[#e6e2dc] text-[#4d453f] font-semibold tabular-nums">
+                  Tier 1
+                </span>
+              )}
+            </div>
+            <p className="text-[12px] text-[#7f756e] pl-1">
+              {isSuperAdmin ? "Platform administrator" : "Set by the business owner under Staff"}
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={saveProfile}
+          disabled={busy === "profile"}
+          className="w-full md:w-auto md:self-start px-6 h-12 bg-[#2a2118] text-white rounded-xl font-semibold text-[15px] flex items-center justify-center gap-2 shadow-sm hover:bg-[#130b05] active:scale-[0.98] transition-all border-0 cursor-pointer"
+        >
+          {busy === "profile" ? <Spinner size={14} color="#ffffff" /> : <Save size={18} className="text-[#ebc163]" />}
+          <span>Save profile</span>
         </button>
-      </Section>
+      </section>
+
+      {/* CHANGE PASSWORD CARD */}
+      <section className="bg-white rounded-2xl p-5 shadow-sm flex flex-col gap-5">
+        <div className="flex items-center gap-2">
+          <Key size={21} className="text-[#785a00]" />
+          <h2 className="text-[20px] font-semibold text-[#130b05]">Change password</h2>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {[
+            { id: "current-password", key: "currentPassword", showKey: "current", label: "Current password", autoComplete: "current-password" },
+            { id: "new-password", key: "newPassword", showKey: "next", label: "New password", autoComplete: "new-password" },
+            { id: "confirm-password", key: "confirm", showKey: "confirm", label: "Confirm new password", autoComplete: "new-password" },
+          ].map((f) => (
+            <div key={f.id} className="flex flex-col gap-1.5">
+              <label className="text-[14px] font-semibold text-[#130b05]" htmlFor={f.id}>
+                {f.label}
+              </label>
+              <div className="relative flex items-center">
+                <input
+                  id={f.id}
+                  type={showPw[f.showKey] ? "text" : "password"}
+                  placeholder="••••••••"
+                  autoComplete={f.autoComplete}
+                  value={pw[f.key]}
+                  onChange={(e) => setPw({ ...pw, [f.key]: e.target.value })}
+                  className="w-full h-12 pl-3.5 pr-11 bg-[#f7f3ed] text-[#130b05] placeholder:text-[#7f756e] text-[15px] rounded-xl border-0 tabular-nums focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#2a2118]"
+                />
+                <button
+                  type="button"
+                  aria-label="Toggle password visibility"
+                  onClick={() => setShowPw((s) => ({ ...s, [f.showKey]: !s[f.showKey] }))}
+                  className="absolute right-1 w-10 h-10 flex items-center justify-center text-[#7f756e] hover:text-[#130b05] bg-transparent border-0 cursor-pointer"
+                >
+                  {showPw[f.showKey] ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          onClick={changePassword}
+          disabled={busy === "pw" || !canUpdatePw}
+          className={`w-full md:w-auto md:self-start px-6 h-12 rounded-xl font-semibold text-[15px] flex items-center justify-center gap-2 border-0 transition-all ${
+            canUpdatePw && busy !== "pw"
+              ? "bg-[#2a2118] text-white hover:bg-[#130b05] cursor-pointer shadow-sm"
+              : "bg-[#e6e2dc] text-[#7f756e] cursor-not-allowed"
+          }`}
+        >
+          {busy === "pw" ? <Spinner size={14} color="#ffffff" /> : <Key size={18} />}
+          <span>Update password</span>
+        </button>
+      </section>
 
       {showSubscription && shop && (
-        <Section title="Subscription">
-          <Grid cols={3}>
-            <div className="card-sunken" style={{ padding: "12px 14px" }}>
-              <p style={{ fontSize: 12, color: "var(--text-muted)" }}>Plan</p>
-              <p style={{ fontSize: 16, fontWeight: 600 }}>{shop.planLabel || shop.plan}</p>
+        <section className="bg-white rounded-2xl p-5 shadow-sm flex flex-col gap-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <CreditCard size={20} className="text-[#785a00]" />
+              <h2 className="text-[20px] font-semibold text-[#130b05]" style={{ fontFamily: "inherit" }}>
+                Subscription
+              </h2>
             </div>
-            <div className="card-sunken" style={{ padding: "12px 14px" }}>
-              <p style={{ fontSize: 12, color: "var(--text-muted)" }}>Valid till</p>
-              <p style={{ fontSize: 16, fontWeight: 600, color: shop.subscriptionActive ? "var(--text-primary)" : "var(--danger)" }}>
+            <span
+              className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider shrink-0 ${
+                shop.subscriptionActive ? "text-[#15803d] bg-[#dcfce7]" : "text-[#93000a] bg-[#ffdad6]"
+              }`}
+              style={{ whiteSpace: "nowrap", overflowWrap: "normal" }}
+            >
+              {shop.subscriptionActive ? "Active" : "Expired"}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="rounded-xl p-3.5 bg-[#f7f3ed] flex flex-col gap-1 min-w-0">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#7f756e]">Plan</span>
+              <span className="text-[16px] font-bold text-[#130b05] truncate">
+                {shop.planLabel || shop.plan}
+              </span>
+            </div>
+
+            <div className="rounded-xl p-3.5 bg-[#f7f3ed] flex flex-col gap-1 min-w-0">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#7f756e]">Valid till</span>
+              <span
+                className={`text-[16px] font-bold truncate tabular ${
+                  shop.subscriptionActive ? "text-[#130b05]" : "text-[#ba1a1a]"
+                }`}
+              >
                 {shop.subscriptionEnds ? formatDate(shop.subscriptionEnds) : "Lifetime"}
-              </p>
+              </span>
             </div>
-            <div className="card-sunken" style={{ padding: "12px 14px" }}>
-              <p style={{ fontSize: 12, color: "var(--text-muted)" }}>Limits</p>
-              <p style={{ fontSize: 13.5, fontWeight: 500 }}>
+
+            <div className="rounded-xl p-3.5 bg-[#f7f3ed] flex flex-col gap-1 min-w-0">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#7f756e]">Limits</span>
+              <span className="text-[13.5px] font-semibold text-[#2a2118] leading-snug">
                 {shop.limits?.maxUsers ? `${shop.limits.maxUsers} users` : "Unlimited users"} ·{" "}
                 {shop.limits?.maxProducts ? `${shop.limits.maxProducts} products` : "Unlimited products"}
-              </p>
+              </span>
             </div>
-          </Grid>
-        </Section>
+          </div>
+        </section>
       )}
-    </>
+    </div>
   );
 }

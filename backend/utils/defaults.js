@@ -15,6 +15,9 @@ const PLATFORM_DEFAULTS = {
   defaultThemeMode: "light",
   defaultAccentColor: "#bf9c5a",
   currencySymbol: "₹",
+  uiFont: "Inter",
+  receiptFont: "Printer Native Font A",
+  enforceTabularNums: true,
   // 0 = unlimited
   plans: {
     free: { label: "Free Trial", maxUsers: 2, maxProducts: 500, price: 0 },
@@ -63,7 +66,6 @@ const SHOP_SETTING_DEFAULTS = {
   billPrefix: "INV",
   purchasePrefix: "PUR",
   returnPrefix: "RET",
-  allowNegativeStock: false,
   allowCreditSale: true,
   requireCustomerForCredit: true,
   maxBillDiscountPercent: 100,

@@ -2,7 +2,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { platformAPI, settingsAPI } from "../services/api";
 import { applyTheme, applyCachedTheme } from "../utils/theme";
-import { configureFormat } from "../utils/helpers";
+import { configureFormat, getErrorMessage } from "../utils/helpers";
 import { useAuth } from "./AuthContext";
 
 const SettingsContext = createContext(null);
@@ -33,9 +33,9 @@ const FALLBACK = {
 applyCachedTheme();
 
 export const SettingsProvider = ({ children }) => {
-  const { isAuthenticated, isSuperAdmin } = useAuth();
+  const { isAuthenticated, isSuperAdmin, user } = useAuth();
   const [settings, setSettings] = useState(FALLBACK);
-  const [platform, setPlatform] = useState({ platformName: "SuperMart POS", allowSignup: false, trialDays: 14 });
+  const [platform, setPlatform] = useState({ platformName: "SuperMart POS", allowSignup: false, hasInviteCode: false, trialDays: 14 });
   const [loaded, setLoaded] = useState(false);
 
   // Public platform branding (login page etc.)
@@ -56,7 +56,7 @@ export const SettingsProvider = ({ children }) => {
           applyTheme({ themeMode: "light", accentColor: r.data.data.defaultAccentColor });
         }
       })
-      .catch(() => {});
+      .catch((err) => console.warn("Could not load platform settings:", getErrorMessage(err)));
   }, [isAuthenticated, isSuperAdmin]);
 
   const apply = useCallback((s) => {
@@ -70,14 +70,14 @@ export const SettingsProvider = ({ children }) => {
 
   const reload = useCallback(async () => {
     try {
-      const r = await settingsAPI.get();
+      const r = user?.role === "owner" ? await settingsAPI.get() : await settingsAPI.getPos();
       apply(r.data.data.settings);
-    } catch {
-      /* keep previous */
+    } catch (err) {
+      console.warn("Could not refresh shop settings; keeping the last available settings:", getErrorMessage(err));
     } finally {
       setLoaded(true);
     }
-  }, [apply]);
+  }, [apply, user?.role]);
 
   useEffect(() => {
     // A platform admin runs the SaaS and has no shop of their own, so there are no shop

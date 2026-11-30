@@ -1,8 +1,10 @@
 // src/components/stock/Stock.jsx
 import React, { useState, useEffect, useCallback } from "react";
-import { productAPI, reportAPI, supplierAPI } from "../../services/api";
+import ReactDOM from "react-dom";
+import { productAPI, reportAPI } from "../../services/api";
 import { formatCurrency, formatQty, formatDateTime, getErrorMessage, debounce, num, getStockBadge, numericOnly, blockNonNumericKeys, escapeHtml } from "../../utils/helpers";
 import { useSettings } from "../../context/SettingsContext";
+import { useAuth } from "../../context/AuthContext";
 import {
   Spinner,
   Modal,
@@ -18,6 +20,7 @@ import {
   Td,
   Pagination,
   MiniStat,
+  Breadcrumbs,
 } from "../shared/UI";
 import BarcodeScanner from "../shared/BarcodeScanner";
 import toast from "react-hot-toast";
@@ -30,43 +33,21 @@ import {
   Check,
   X,
   Upload,
-  FileSpreadsheet,
   AlertCircle,
-  CheckCircle2,
   Printer,
   Download,
   History,
   Sliders,
+  SlidersHorizontal,
+  Search,
+  Clock,
+  AlertTriangle,
   Minus,
 } from "lucide-react";
-import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
-const EMPTY = {
-  name: "",
-  barcode: "",
-  serialNumber: "",
-  mrp: "",
-  price: "",
-  costPrice: "",
-  quantity: "",
-  category: "",
-  brand: "",
-  unit: "pcs",
-  allowDecimal: false,
-  taxRate: "",
-  hsnCode: "",
-  reorderLevel: "",
-  netQty: "",
-  description: "",
-  expiryDate: "",
-  batchNo: "",
-  location: "",
-};
-const DECIMAL_UNITS = ["kg", "g", "l", "ml", "mtr"];
-// Net quantity must start with a number — "500ml", "1kg", "12" pass, "Snacks" is stripped to ""
-const netQtyValue = (v) => String(v ?? "").replace(/^[^0-9]+/, "");
-const GST_RATES = [0, 5, 12, 18, 28];
+import ProductModal from "./ProductModal";
+import BulkImportModal from "./BulkImportModal";
 
 const stockBadge = (qty, reorder = 10) => getStockBadge(qty, reorder);
 const expiryStatus = (dateStr) => {
@@ -100,201 +81,6 @@ const expiryStatus = (dateStr) => {
     days: diffDays,
   };
 };
-
-function ProductModal({ isOpen, onClose, product, onSaved }) {
-  const { settings } = useSettings();
-  const [form, setForm] = useState(EMPTY);
-  const [loading, setLoading] = useState(false);
-  const [categories, setCategories] = useState([]);
-  const [suppliers, setSuppliers] = useState([]);
-  const isEdit = !!product;
-  const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
-
-  useEffect(() => {
-    if (!isOpen) return;
-    productAPI
-      .getCategories()
-      .then((r) => setCategories(r.data.data.categories))
-      .catch(() => {});
-    supplierAPI
-      .getAll({ limit: 1000 })
-      .then((r) => setSuppliers(r.data.data.suppliers))
-      .catch(() => {});
-  }, [isOpen]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    if (!product) {
-      setForm({ ...EMPTY, taxRate: settings.defaultTaxRate ?? 0, reorderLevel: settings.lowStockThreshold ?? 10 });
-      return;
-    }
-    const legacyNet = product.description && product.description.startsWith("Net Qty:");
-    setForm({
-      ...EMPTY,
-      name: product.name || "",
-      barcode: product.barcode || "",
-      serialNumber: product.serialNumber || "",
-      mrp: product.mrp ?? "",
-      price: product.price ?? "",
-      costPrice: product.costPrice ?? "",
-      quantity: product.quantity ?? 0,
-      category: product.category || "",
-      brand: product.brand || "",
-      unit: product.unit || "pcs",
-      allowDecimal: !!product.allowDecimal,
-      taxRate: product.taxRate ?? 0,
-      hsnCode: product.hsnCode || "",
-      reorderLevel: product.reorderLevel ?? 10,
-      netQty: product.netQty || (legacyNet ? product.description.replace("Net Qty:", "").trim() : ""),
-      description: legacyNet ? "" : product.description || "",
-      expiryDate: product.expiryDate ? String(product.expiryDate).slice(0, 10) : "",
-      batchNo: product.batchNo || "",
-      location: product.location || "",
-      supplierId: product.supplierId || "",
-    });
-  }, [product, isOpen, settings.defaultTaxRate, settings.lowStockThreshold]);
-
-  const margin = num(form.price) > 0 && num(form.costPrice) > 0 ? ((num(form.price) - num(form.costPrice)) / num(form.price)) * 100 : null;
-
-  const handleSubmit = async () => {
-    if (!form.name.trim()) return toast.error("Product name is required");
-    if (form.price === "" || num(form.price) < 0) return toast.error("Selling price is required");
-    if (form.netQty.trim() && !/^[0-9]/.test(form.netQty.trim())) return toast.error("Net quantity must start with a number (e.g. 500ml, 1kg)");
-    if (form.mrp !== "" && num(form.mrp) > 0 && num(form.price) > num(form.mrp)) {
-      return toast.error(`Selling price (₹${form.price}) cannot exceed MRP (₹${form.mrp})`);
-    }
-    setLoading(true);
-    try {
-      const payload = {
-        ...form,
-        mrp: form.mrp === "" ? null : num(form.mrp),
-        price: num(form.price),
-        costPrice: num(form.costPrice),
-        taxRate: num(form.taxRate),
-        reorderLevel: num(form.reorderLevel, 10),
-        quantity: form.quantity === "" ? 0 : num(form.quantity),
-        barcode: form.barcode.trim() || null,
-        serialNumber: form.serialNumber.trim() || null,
-        expiryDate: form.expiryDate || null,
-        supplierId: form.supplierId || null,
-      };
-      isEdit ? await productAPI.update(product.id, payload) : await productAPI.create(payload);
-      toast.success(isEdit ? "Product updated" : "Product created");
-      onSaved();
-      onClose();
-    } catch (err) {
-      toast.error(getErrorMessage(err));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // props.numeric: "int" (whole numbers only) or "decimal" — the box then accepts digits only
-  const input = (label, key, props = {}, span = 1) => (
-    <Field label={label} span={span} required={props.required} hint={props.hint}>
-      <input
-        className="input-field"
-        value={form[key] ?? ""}
-        onChange={(e) => set(key, props.numeric ? numericOnly(e.target.value, props.numeric === "decimal") : props.netQty ? netQtyValue(e.target.value) : e.target.value)}
-        onKeyDown={props.numeric ? blockNonNumericKeys(props.numeric === "decimal") : undefined}
-        type={props.type || "text"}
-        inputMode={props.numeric ? (props.numeric === "decimal" ? "decimal" : "numeric") : undefined}
-        placeholder={props.placeholder}
-        list={props.list}
-        style={props.mono ? { fontFamily: "JetBrains Mono, monospace" } : undefined}
-        autoFocus={props.autoFocus}
-      />
-    </Field>
-  );
-
-  return (
-    <Modal isOpen={isOpen} onClose={onClose} title={isEdit ? "Edit Product" : "New Product"} maxWidth={720}>
-      <datalist id="cat-list">
-        {categories.map((c) => (
-          <option key={c} value={c} />
-        ))}
-      </datalist>
-      <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-        <Grid cols={3}>
-          {input("Product name", "name", { required: true, placeholder: "e.g. Ponni Rice 5kg", autoFocus: true }, 2)}
-          {input("Brand", "brand", { placeholder: "e.g. Aashirvaad" })}
-          {input("Category", "category", { list: "cat-list", placeholder: "Type or pick" })}
-          {input("Barcode", "barcode", { mono: true, placeholder: "Scan or type" })}
-          {input("SKU / Serial", "serialNumber", { mono: true, placeholder: "Optional" })}
-        </Grid>
-
-        <Grid cols={4}>
-          {input("MRP", "mrp", { numeric: "decimal" })}
-          {input("Selling price", "price", { numeric: "decimal", required: true })}
-          {input("Cost price", "costPrice", { numeric: "decimal", hint: margin !== null ? `Margin ${margin.toFixed(1)}%` : "For profit reports" })}
-          <Field label={`${settings.taxLabel || "GST"} %`}>
-            <select className="input-field" value={form.taxRate} onChange={(e) => set("taxRate", e.target.value)}>
-              {[...new Set([...GST_RATES, num(form.taxRate)])].map((r) => (
-                <option key={r} value={r}>
-                  {r}%
-                </option>
-              ))}
-            </select>
-          </Field>
-        </Grid>
-
-        <Grid cols={4}>
-          <Field label="Unit">
-            <select
-              className="input-field"
-              value={form.unit}
-              onChange={(e) => setForm((f) => ({ ...f, unit: e.target.value, allowDecimal: DECIMAL_UNITS.includes(e.target.value) }))}
-            >
-              {[...new Set([...(settings.units || ["pcs", "kg"]), form.unit])].map((u) => (
-                <option key={u} value={u}>
-                  {u}
-                </option>
-              ))}
-            </select>
-          </Field>
-          {input(isEdit ? "Stock (adjusts)" : "Opening stock", "quantity", { numeric: form.allowDecimal ? "decimal" : "int" })}
-          {input("Reorder level", "reorderLevel", { numeric: form.allowDecimal ? "decimal" : "int", hint: "Low-stock alert" })}
-          {input("HSN code", "hsnCode", { mono: true })}
-        </Grid>
-        <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, color: "var(--text-secondary)", marginTop: -6 }}>
-          <input type="checkbox" checked={!!form.allowDecimal} onChange={(e) => set("allowDecimal", e.target.checked)} style={{ accentColor: "var(--accent)" }} />
-          Sold loose — allow decimal quantity (e.g. 1.250 kg)
-        </label>
-
-        <Grid cols={4}>
-          {input("Net quantity", "netQty", { netQty: true, placeholder: "500ml / 1kg / 12" })}
-          {input("Expiry date", "expiryDate", { type: "date" })}
-          {input("Batch no.", "batchNo")}
-          {input("Rack / shelf", "location")}
-        </Grid>
-
-        <Grid cols={2}>
-          <Field label="Supplier">
-            <select className="input-field" value={form.supplierId || ""} onChange={(e) => set("supplierId", e.target.value)}>
-              <option value="">—</option>
-              {suppliers.map((sp) => (
-                <option key={sp.id} value={sp.id}>
-                  {sp.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-          {input("Description", "description", { placeholder: "Optional notes" })}
-        </Grid>
-
-        <div style={{ display: "flex", gap: 10, paddingTop: 4 }}>
-          <button onClick={onClose} className="btn-ghost" style={{ flex: 1, justifyContent: "center" }}>
-            Cancel
-          </button>
-          <button onClick={handleSubmit} disabled={loading} className="btn-primary" style={{ flex: 1, justifyContent: "center" }}>
-            {loading ? <Spinner size={13} color="var(--bg)" /> : <Check size={13} />}
-            {isEdit ? "Save" : "Create"}
-          </button>
-        </div>
-      </div>
-    </Modal>
-  );
-}
 
 const REASONS = ["Damaged", "Expired", "Theft / missing", "Stock count correction", "Free sample / gift", "Returned to supplier", "Other"];
 
@@ -635,9 +421,14 @@ function ScanModal({ isOpen, onClose, onScanned }) {
       const res = await productAPI.getByBarcode(barcode);
       setScanned({ ...res.data.data.product, barcode });
       setIsNew(false);
-    } catch {
-      setScanned({ barcode });
-      setIsNew(true);
+    } catch (err) {
+      if (err?.response?.status === 404) {
+        setScanned({ barcode });
+        setIsNew(true);
+      } else {
+        setScanning(true);
+        toast.error(getErrorMessage(err));
+      }
     }
   };
 
@@ -753,555 +544,8 @@ function ScanModal({ isOpen, onClose, onScanned }) {
   );
 }
 
-// Column names are matched loosely: "Cost Price", "cost_price", "costprice" all work
-const mapImportRow = (r) => {
-  const v = (...keys) => {
-    for (const k of keys) if (r[k] !== undefined && r[k] !== null && String(r[k]).trim() !== "") return String(r[k]).trim();
-    return "";
-  };
-  const row = {
-    name: v("name", "productname", "product", "item"),
-    price: v("price", "sellingprice", "salesprice", "rate"),
-    mrp: v("mrp"),
-    costPrice: v("costprice", "cost", "purchaseprice"),
-    quantity: v("quantity", "qty", "stock") || "0",
-    category: v("category"),
-    brand: v("brand"),
-    unit: v("unit", "uom"),
-    taxRate: v("taxrate", "gst", "gstrate", "tax"),
-    hsnCode: v("hsncode", "hsn"),
-    barcode: v("barcode", "ean", "upc"),
-    netQty: v("netqty", "netquantity", "size"),
-    reorderLevel: v("reorderlevel", "minstock"),
-    expiryDate: v("expirydate", "expiry"),
-    description: v("description", "desc"),
-  };
-  Object.keys(row).forEach((k) => {
-    if (row[k] === "" && k !== "name" && k !== "price") delete row[k];
-  });
-  return row;
-};
 
-function BulkImportModal({ isOpen, onClose, onImported }) {
-  const [step, setStep] = useState("upload");
-  const [rows, setRows] = useState([]);
-  const [result, setResult] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [dragOver, setDragOver] = useState(false);
-  const fileRef = React.useRef();
 
-  const reset = () => {
-    setStep("upload");
-    setRows([]);
-    setResult(null);
-  };
-
-  const parseFile = (file) => {
-    if (!file) return;
-    const ext = file.name.split(".").pop().toLowerCase();
-    const reader = new FileReader();
-    if (ext === "csv") {
-      reader.onload = (e) => {
-        const lines = e.target.result.split("\n").filter(Boolean);
-        const headers = lines[0]
-          .split(",")
-          .map((h) => h.trim().replace(/"/g, ""));
-        const parsed = lines
-          .slice(1)
-          .map((line) => {
-            const vals = line.split(",").map((v) => v.trim().replace(/"/g, ""));
-            return headers.reduce((obj, h, i) => {
-              const key = h.toLowerCase().replace(/[^a-z]/g, "");
-              obj[key] = vals[i] || "";
-              return obj;
-            }, {});
-          })
-          .filter((r) => r.name && r.name.trim());
-        setRows(
-          parsed.map(mapImportRow),
-        );
-        setStep("preview");
-      };
-      reader.readAsText(file);
-    } else if (ext === "xlsx" || ext === "xls") {
-      reader.onload = (e) => {
-        try {
-          const wb = XLSX.read(e.target.result, { type: "binary" });
-          const ws = wb.Sheets[wb.SheetNames[0]];
-          const data = XLSX.utils.sheet_to_json(ws, { defval: "" });
-          const normalize = (obj) => {
-            const out = {};
-            Object.keys(obj).forEach((k) => {
-              out[
-                k
-                  .toString()
-                  .toLowerCase()
-                  .replace(/[^a-z]/g, "")
-              ] = obj[k];
-            });
-            return out;
-          };
-          setRows(
-            data
-              .map((r) => mapImportRow(normalize(r)))
-              .filter((r) => r.name && r.name.trim()),
-          );
-          setStep("preview");
-        } catch {
-          toast.error("Failed to read Excel file");
-        }
-      };
-      reader.readAsBinaryString(file);
-    } else {
-      toast.error("Only .csv, .xlsx, .xls files supported");
-    }
-  };
-
-  const handleImport = async () => {
-    setLoading(true);
-    try {
-      const res = await productAPI.bulkImport(rows);
-      setResult(res.data.data);
-      setStep("result");
-      onImported?.();
-    } catch (err) {
-      toast.error(getErrorMessage(err));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const downloadTemplate = () => {
-    const csv =
-      "name,price,mrp,costPrice,quantity,unit,category,brand,taxRate,hsnCode,barcode,expiryDate,description\nPonni Rice 5kg,340,380,300,50,pcs,Rice & Grains,Sri Lakshmi,5,1006,8901234567890,2027-03-31,Premium\nTomato,40,,28,25,kg,Fruits & Vegetables,,0,0702,,,Loose\nSunflower Oil 1L,145,160,128,30,pcs,Oil & Ghee,Gold Winner,5,1512,8901234567891,2026-12-31,";
-    const a = document.createElement("a");
-    a.href = "data:text/csv;charset=utf-8," + encodeURIComponent(csv);
-    a.download = "supermart-import-template.csv";
-    a.click();
-  };
-
-  return (
-    <Modal
-      isOpen={isOpen}
-      onClose={() => {
-        reset();
-        onClose();
-      }}
-      title="Bulk Import Products"
-      maxWidth={780}
-    >
-      {step === "upload" && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-          <div
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDragOver(true);
-            }}
-            onDragLeave={() => setDragOver(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setDragOver(false);
-              parseFile(e.dataTransfer.files[0]);
-            }}
-            onClick={() => fileRef.current.click()}
-            style={{
-              border: `2px dashed ${dragOver ? "var(--accent)" : "var(--border)"}`,
-              borderRadius: 14,
-              padding: "40px 20px",
-              textAlign: "center",
-              background: dragOver
-                ? "rgba(var(--accent-rgb),0.06)"
-                : "var(--bg-secondary)",
-              cursor: "pointer",
-              transition: "all 0.2s",
-            }}
-          >
-            <input
-              ref={fileRef}
-              type="file"
-              accept=".csv,.xlsx,.xls"
-              style={{ display: "none" }}
-              onChange={(e) => parseFile(e.target.files[0])}
-            />
-            <FileSpreadsheet
-              size={40}
-              style={{ color: "var(--accent)", margin: "0 auto 12px" }}
-            />
-            <p
-              style={{
-                fontSize: 15,
-                fontWeight: 600,
-                color: "var(--text-primary)",
-                marginBottom: 6,
-              }}
-            >
-              Drop your spreadsheet here
-            </p>
-            <p style={{ fontSize: 13, color: "var(--text-muted)" }}>
-              Supports <strong>.csv</strong>, <strong>.xlsx</strong>,{" "}
-              <strong>.xls</strong> — Click to browse
-            </p>
-          </div>
-          <div
-            style={{
-              background: "var(--bg-secondary)",
-              borderRadius: 10,
-              padding: "14px 16px",
-            }}
-          >
-            <p
-              style={{
-                fontSize: 12,
-                fontWeight: 600,
-                color: "var(--text-secondary)",
-                marginBottom: 10,
-                textTransform: "uppercase",
-                letterSpacing: 0.5,
-              }}
-            >
-              Required columns in your sheet
-            </p>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              {[
-                { col: "name", req: true },
-                { col: "price", req: true },
-                { col: "mrp", req: false },
-                { col: "costPrice", req: false },
-                { col: "quantity", req: false },
-                { col: "unit", req: false },
-                { col: "taxRate", req: false },
-                { col: "hsnCode", req: false },
-                { col: "brand", req: false },
-                { col: "category", req: false },
-                { col: "barcode", req: false },
-                { col: "expiryDate", req: false },
-                { col: "description", req: false },
-              ].map(({ col, req }) => (
-                <span
-                  key={col}
-                  style={{
-                    padding: "3px 10px",
-                    borderRadius: 6,
-                    fontSize: 12,
-                    fontFamily: "monospace",
-                    background: req
-                      ? "rgba(var(--accent-rgb),0.12)"
-                      : "var(--bg-primary)",
-                    color: req ? "var(--accent-dark)" : "var(--text-muted)",
-                    border: `1px solid ${req ? "rgba(var(--accent-rgb),0.25)" : "var(--border)"}`,
-                  }}
-                >
-                  {col}
-                  {req ? " *" : ""}
-                </span>
-              ))}
-            </div>
-            <p
-              style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 8 }}
-            >
-              * Required &nbsp;|&nbsp; expiryDate format: YYYY-MM-DD
-            </p>
-          </div>
-          <button
-            onClick={downloadTemplate}
-            className="btn-ghost"
-            style={{ alignSelf: "flex-start", gap: 7 }}
-          >
-            <Upload size={13} /> Download Template CSV
-          </button>
-        </div>
-      )}
-
-      {step === "preview" && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-            }}
-          >
-            <p style={{ fontSize: 13, color: "var(--text-secondary)" }}>
-              <strong style={{ color: "var(--text-primary)" }}>
-                {rows.length}
-              </strong>{" "}
-              products ready to import
-            </p>
-            <button
-              onClick={reset}
-              className="btn-ghost"
-              style={{ fontSize: 12 }}
-            >
-              <X size={12} /> Change file
-            </button>
-          </div>
-          <div
-            style={{
-              maxHeight: 340,
-              overflowY: "auto",
-              borderRadius: 10,
-              border: "1px solid var(--border)",
-            }}
-          >
-            <table
-              style={{
-                width: "100%",
-                borderCollapse: "collapse",
-                fontSize: 12,
-              }}
-            >
-              <thead>
-                <tr
-                  style={{
-                    background: "var(--bg-secondary)",
-                    position: "sticky",
-                    top: 0,
-                  }}
-                >
-                  {[
-                    "#",
-                    "Name",
-                    "Price",
-                    "MRP",
-                    "Qty",
-                    "Category",
-                    "Barcode",
-                    "Expiry",
-                  ].map((h) => (
-                    <th
-                      key={h}
-                      style={{
-                        padding: "9px 12px",
-                        textAlign: "left",
-                        fontWeight: 600,
-                        color: "var(--text-secondary)",
-                        borderBottom: "1px solid var(--border)",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r, i) => (
-                  <tr
-                    key={i}
-                    style={{
-                      borderBottom: "1px solid var(--border)",
-                      background:
-                        i % 2 === 0 ? "transparent" : "var(--bg-secondary)",
-                    }}
-                  >
-                    <td
-                      style={{
-                        padding: "8px 12px",
-                        color: "var(--text-muted)",
-                      }}
-                    >
-                      {i + 1}
-                    </td>
-                    <td
-                      style={{
-                        padding: "8px 12px",
-                        fontWeight: 500,
-                        color: r.name ? "var(--text-primary)" : "var(--danger)",
-                      }}
-                    >
-                      {r.name || "⚠ missing"}
-                    </td>
-                    <td
-                      style={{
-                        padding: "8px 12px",
-                        color: r.price
-                          ? "var(--text-primary)"
-                          : "var(--danger)",
-                      }}
-                    >
-                      ₹{r.price || "⚠"}
-                    </td>
-                    <td
-                      style={{
-                        padding: "8px 12px",
-                        color: "var(--text-muted)",
-                      }}
-                    >
-                      {r.mrp ? `₹${r.mrp}` : "—"}
-                    </td>
-                    <td style={{ padding: "8px 12px" }}>{r.quantity || "0"}</td>
-                    <td
-                      style={{
-                        padding: "8px 12px",
-                        color: "var(--text-muted)",
-                      }}
-                    >
-                      {r.category || "—"}
-                    </td>
-                    <td
-                      style={{
-                        padding: "8px 12px",
-                        fontFamily: "monospace",
-                        color: "var(--text-muted)",
-                        fontSize: 11,
-                      }}
-                    >
-                      {r.barcode || "—"}
-                    </td>
-                    <td
-                      style={{
-                        padding: "8px 12px",
-                        color: "var(--text-muted)",
-                      }}
-                    >
-                      {r.expiryDate || "—"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div style={{ display: "flex", gap: 10 }}>
-            <button
-              onClick={reset}
-              className="btn-ghost"
-              style={{ flex: 1, justifyContent: "center" }}
-            >
-              <X size={13} /> Cancel
-            </button>
-            <button
-              onClick={handleImport}
-              disabled={loading}
-              className="btn-primary"
-              style={{ flex: 2, justifyContent: "center" }}
-            >
-              {loading ? (
-                <Spinner size={13} color="var(--bg)" />
-              ) : (
-                <Upload size={13} />
-              )}{" "}
-              Import {rows.length} Products
-            </button>
-          </div>
-        </div>
-      )}
-
-      {step === "result" && result && (
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            gap: 16,
-            alignItems: "center",
-            padding: "10px 0",
-          }}
-        >
-          <CheckCircle2 size={52} style={{ color: "var(--success)" }} />
-          <p
-            style={{
-              fontSize: 16,
-              fontWeight: 700,
-              color: "var(--text-primary)",
-            }}
-          >
-            Import Complete!
-          </p>
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
-              gap: 12,
-              width: "100%",
-            }}
-          >
-            {[
-              {
-                label: "Created",
-                value: result.created,
-                color: "var(--success)",
-                bg: "var(--success-light)",
-              },
-              {
-                label: "Updated",
-                value: result.updated,
-                color: "var(--accent-dark)",
-                bg: "rgba(var(--accent-rgb),0.08)",
-              },
-              {
-                label: "Failed",
-                value: result.failed,
-                color: "var(--danger)",
-                bg: "var(--danger-light)",
-              },
-            ].map(({ label, value, color, bg }) => (
-              <div
-                key={label}
-                style={{
-                  background: bg,
-                  borderRadius: 10,
-                  padding: "14px",
-                  textAlign: "center",
-                }}
-              >
-                <p style={{ fontSize: 26, fontWeight: 800, color }}>{value}</p>
-                <p style={{ fontSize: 12, color, marginTop: 2 }}>{label}</p>
-              </div>
-            ))}
-          </div>
-          {result.errors?.length > 0 && (
-            <div
-              style={{
-                width: "100%",
-                background: "var(--danger-light)",
-                borderRadius: 10,
-                padding: "12px 14px",
-                maxHeight: 140,
-                overflowY: "auto",
-              }}
-            >
-              <p
-                style={{
-                  fontSize: 12,
-                  fontWeight: 600,
-                  color: "var(--danger)",
-                  marginBottom: 6,
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 5,
-                }}
-              >
-                <AlertCircle size={13} /> Errors
-              </p>
-              {result.errors.map((e, i) => (
-                <p
-                  key={i}
-                  style={{
-                    fontSize: 12,
-                    color: "var(--danger)",
-                    marginBottom: 3,
-                  }}
-                >
-                  {e}
-                </p>
-              ))}
-            </div>
-          )}
-          <button
-            onClick={() => {
-              reset();
-              onClose();
-            }}
-            className="btn-primary"
-            style={{ alignSelf: "stretch", justifyContent: "center" }}
-          >
-            Done
-          </button>
-        </div>
-      )}
-    </Modal>
-  );
-}
-// Pulls every active product (the list API pages at 1000) for the current-stock export
 const fetchAllProducts = async () => {
   const all = [];
   let page = 1;
@@ -1525,6 +769,7 @@ function ReportModal({ isOpen, onClose, onDownload }) {
 
 export default function Stock() {
   const { settings } = useSettings();
+  const { shop } = useAuth();
   const [status, setStatus] = useState("");
   const [summary, setSummary] = useState(null);
   const [adjustTarget, setAdjustTarget] = useState(null);
@@ -1544,6 +789,23 @@ export default function Stock() {
   const [deleting, setDeleting] = useState(false);
   const [printMode, setPrintMode] = useState(false);
   const [printSelections, setPrintSelections] = useState({}); // { productId: copies }
+  const [filterOpen, setFilterOpen] = useState(false);
+  const productLimit = shop?.limits?.maxProducts || 0;
+  const overProductLimit = productLimit > 0 && summary?.count > productLimit;
+
+  useEffect(() => {
+    if (!filterOpen) return undefined;
+    const onKey = (e) => {
+      if (e.key === "Escape") setFilterOpen(false);
+    };
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [filterOpen]);
 
   const bumpCopies = (id, delta) =>
     setPrintSelections((prev) => {
@@ -1688,7 +950,7 @@ export default function Stock() {
         setShowReportModal(false);
       } catch (err) {
         console.error(err);
-        toast.error("Failed to generate stock report");
+        toast.error(getErrorMessage(err));
       }
       return;
     }
@@ -1781,7 +1043,7 @@ export default function Stock() {
       setShowReportModal(false);
     } catch (err) {
       console.error(err);
-      toast.error("Failed to generate stock report");
+      toast.error(getErrorMessage(err));
     }
   };
   const handleMultiPrint = () => {
@@ -1854,6 +1116,7 @@ export default function Stock() {
 
   return (
     <div style={{ maxWidth: 1360, margin: "0 auto" }} className="fade-in page-content">
+      <Breadcrumbs />
       <ReportModal
         isOpen={showReportModal}
         onClose={() => setShowReportModal(false)}
@@ -1934,6 +1197,8 @@ export default function Stock() {
                     setProductModal(true);
                   }}
                   className="btn-primary"
+                  disabled={overProductLimit || (productLimit > 0 && summary?.count >= productLimit)}
+                  title={overProductLimit ? "Remove active products to meet your plan limit before adding more" : undefined}
                 >
                   <Plus size={14} /> Add Product
                 </button>
@@ -1942,6 +1207,13 @@ export default function Stock() {
           </>
         }
       />
+
+      {overProductLimit && (
+        <div role="status" style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: "11px 14px", marginBottom: 16, borderRadius: 8, background: "var(--warning-light, rgba(217, 148, 48, 0.12))", color: "var(--text-secondary)", fontSize: 12.5 }}>
+          <AlertCircle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+          <span>This shop has {summary.count - productLimit} more active products than its plan allows. Existing products are kept, but adding or restoring products is blocked until the count is within the limit. Remove active products to make room.</span>
+        </div>
+      )}
 
       {summary && (
         <div className="grid-stats-sm" style={{ marginBottom: 16 }}>
@@ -1952,32 +1224,249 @@ export default function Stock() {
           <MiniStat label="Out of stock" value={summary.outOfStock} tone={summary.outOfStock ? "danger" : undefined} />
         </div>
       )}
-      {/* Search takes the row and the five filters scroll sideways rather than wrapping
-          into a three-line block of buttons on a phone. */}
-      <div className="row-wrap" style={{ marginBottom: 16 }}>
-        <SearchInput value={search} onChange={handleSearch} placeholder="Search by name, barcode, brand or category…" style={{ maxWidth: 360 }} className="grow" />
-        <div className="chip-row">
-          {[
-            ["", "All"],
-            ["low", "Low stock"],
-            ["out", "Out of stock"],
-            ["expiring", "Expiring soon"],
-            ["expired", "Expired"],
-          ].map(([v, l]) => (
-            <button
-              key={v || "all"}
-              className={status === v ? "btn-primary" : "btn-ghost"}
-              style={{ padding: "7px 12px" }}
-              onClick={() => {
-                setPage(1);
-                setStatus(v);
-              }}
-            >
-              {l}
-            </button>
-          ))}
-        </div>
-      </div>
+      {/* Search box with filter icon beside it + popup filter dialog */}
+      {(() => {
+        const STOCK_FILTERS = [
+          { value: "", label: "All", desc: "Show all active products", count: summary?.count ?? total, icon: Package },
+          { value: "low", label: "Low stock", desc: "At or below reorder level", count: summary?.lowStock, icon: AlertTriangle },
+          { value: "out", label: "Out of stock", desc: "Zero quantity remaining", count: summary?.outOfStock, icon: AlertCircle },
+          { value: "expiring", label: "Expiring soon", desc: "Expiring within alert window", icon: Clock },
+          { value: "expired", label: "Expired", desc: "Past expiry date", icon: AlertCircle },
+        ];
+        const activeFilterObj = STOCK_FILTERS.find((f) => f.value === status) || STOCK_FILTERS[0];
+
+        return (
+          <>
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-4">
+              {/* Mobile & Desktop unified Search + Filter icon row */}
+              <div
+                className="rounded-2xl p-2.5 flex items-center gap-2 min-w-0 md:flex-1 md:max-w-md"
+                style={{
+                  background: "var(--bg-card)",
+                  border: "1px solid var(--border)",
+                  boxShadow: "var(--shadow)",
+                }}
+              >
+                <div
+                  className="relative flex-1 min-w-0 flex items-center h-11 rounded-xl px-3 gap-2"
+                  style={{ background: "var(--bg-secondary)", border: "1px solid var(--border)" }}
+                >
+                  <Search size={16} style={{ color: "var(--text-muted)", flexShrink: 0 }} />
+                  <input
+                    type="text"
+                    value={search}
+                    onChange={(e) => handleSearch(e.target.value)}
+                    placeholder="Search name, barcode, category..."
+                    aria-label="Search products"
+                    className="w-full min-w-0 bg-transparent border-0 outline-none text-[14px]"
+                    style={{ color: "var(--text-primary)" }}
+                  />
+                  {search && (
+                    <button
+                      type="button"
+                      aria-label="Clear search"
+                      onClick={() => handleSearch("")}
+                      className="w-6 h-6 rounded-full flex items-center justify-center bg-transparent border-0 cursor-pointer shrink-0"
+                      style={{ color: "var(--text-muted)" }}
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setFilterOpen(true)}
+                  aria-label="Filter stock"
+                  aria-expanded={filterOpen}
+                  className="relative w-11 h-11 rounded-xl flex items-center justify-center cursor-pointer active:scale-95 transition-transform shrink-0"
+                  style={{
+                    background: status ? "var(--espresso, #2a2118)" : "var(--bg-secondary)",
+                    color: status ? "#ffffff" : "var(--text-secondary)",
+                    border: "1px solid var(--border)",
+                  }}
+                >
+                  <SlidersHorizontal size={18} />
+                  {status && (
+                    <span
+                      className="absolute -top-1 -right-1 w-4 h-4 rounded-full text-[10px] font-bold flex items-center justify-center"
+                      style={{ background: "var(--accent)", color: "#ffffff" }}
+                    >
+                      1
+                    </span>
+                  )}
+                </button>
+              </div>
+
+              {/* Active filter pill on mobile when a filter is applied */}
+              {status && (
+                <div className="flex md:hidden items-center gap-2 -mt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPage(1);
+                      setStatus("");
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[12px] font-semibold border-0 cursor-pointer"
+                    style={{ background: "var(--espresso, #2a2118)", color: "#fffdf9", whiteSpace: "nowrap" }}
+                  >
+                    <span>Filter: {activeFilterObj.label}</span>
+                    <X size={13} />
+                  </button>
+                </div>
+              )}
+
+              {/* Desktop inline chips beside the search/filter bar */}
+              <div className="hidden md:flex items-center gap-1.5 flex-wrap">
+                {STOCK_FILTERS.map((f) => (
+                  <button
+                    key={f.value || "all"}
+                    type="button"
+                    className={status === f.value ? "btn-primary" : "btn-ghost"}
+                    style={{ padding: "7px 12px", whiteSpace: "nowrap" }}
+                    onClick={() => {
+                      setPage(1);
+                      setStatus(f.value);
+                    }}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {filterOpen &&
+              ReactDOM.createPortal(
+                <div className="fixed inset-0 flex items-end md:items-center justify-center" style={{ zIndex: 9999 }}>
+                  <div
+                    className="absolute inset-0 backdrop-blur-sm"
+                    style={{ background: "rgba(29, 23, 17, 0.45)" }}
+                    onClick={() => setFilterOpen(false)}
+                  />
+                  <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Filter Stock"
+                    className="relative z-10 w-full max-w-md mx-auto rounded-t-[24px] md:rounded-2xl shadow-2xl flex flex-col max-h-[85dvh] overflow-hidden"
+                    style={{ background: "var(--bg-card)", borderTop: "1px solid var(--border)" }}
+                  >
+                    <div className="w-full flex justify-center pt-3 pb-1 md:hidden">
+                      <div className="w-10 h-1 rounded-full" style={{ background: "var(--border-strong)" }} />
+                    </div>
+                    <div className="h-14 px-4 flex items-center justify-between shrink-0" style={{ borderBottom: "1px solid var(--border)" }}>
+                      <div className="flex items-center gap-2">
+                        <SlidersHorizontal size={18} style={{ color: "var(--accent-dark)" }} />
+                        <h2 className="text-[17px] font-bold" style={{ fontFamily: "inherit", color: "var(--text-primary)" }}>
+                          Filter Stock
+                        </h2>
+                      </div>
+                      <button
+                        type="button"
+                        aria-label="Close stock filters"
+                        onClick={() => setFilterOpen(false)}
+                        className="w-9 h-9 rounded-full flex items-center justify-center border-0 cursor-pointer"
+                        style={{ background: "var(--bg-sunken)", color: "var(--text-primary)" }}
+                      >
+                        <X size={18} />
+                      </button>
+                    </div>
+
+                    <div className="p-4 overflow-y-auto space-y-2">
+                      {STOCK_FILTERS.map((f) => {
+                        const selected = status === f.value;
+                        const Icon = f.icon;
+                        return (
+                          <button
+                            key={f.value || "all"}
+                            type="button"
+                            onClick={() => {
+                              setPage(1);
+                              setStatus(f.value);
+                              setFilterOpen(false);
+                            }}
+                            className="w-full p-3.5 rounded-xl flex items-center justify-between gap-3 text-left border-0 cursor-pointer transition-colors"
+                            style={{
+                              background: selected ? "var(--espresso, #2a2118)" : "var(--bg-secondary)",
+                              color: selected ? "#fffdf9" : "var(--text-primary)",
+                            }}
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div
+                                className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
+                                style={{
+                                  background: selected ? "rgba(255,255,255,0.14)" : "var(--bg-sunken)",
+                                  color: selected ? "var(--accent, #bf9c5a)" : "var(--accent-dark)",
+                                }}
+                              >
+                                <Icon size={17} />
+                              </div>
+                              <div className="min-w-0">
+                                <span className="text-[14.5px] font-semibold block truncate">{f.label}</span>
+                                <span
+                                  className="text-[12px] block truncate"
+                                  style={{ color: selected ? "rgba(255,253,249,0.72)" : "var(--text-muted)" }}
+                                >
+                                  {f.desc}
+                                </span>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              {f.count !== undefined && f.count !== null && (
+                                <span
+                                  className="px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums"
+                                  style={{
+                                    background: selected ? "rgba(255,255,255,0.2)" : "var(--bg-sunken)",
+                                    color: selected ? "#fffdf9" : "var(--accent-dark)",
+                                  }}
+                                >
+                                  {f.count}
+                                </span>
+                              )}
+                              {selected && <Check size={17} />}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div
+                      className="p-4 flex gap-3 items-center shrink-0"
+                      style={{
+                        borderTop: "1px solid var(--border)",
+                        background: "var(--bg-card)",
+                        paddingBottom: "calc(16px + env(safe-area-inset-bottom, 0px))",
+                      }}
+                    >
+                      {status && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPage(1);
+                            setStatus("");
+                            setFilterOpen(false);
+                          }}
+                          className="w-1/3 h-11 rounded-xl font-semibold text-[14px] border-0 cursor-pointer"
+                          style={{ background: "var(--bg-sunken)", color: "var(--text-secondary)" }}
+                        >
+                          Reset
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setFilterOpen(false)}
+                        className="flex-1 h-11 rounded-xl font-semibold text-[14.5px] border-0 cursor-pointer"
+                        style={{ background: "var(--espresso, #2a2118)", color: "#fffdf9" }}
+                      >
+                        Close
+                      </button>
+                    </div>
+                  </div>
+                </div>,
+                document.body,
+              )}
+          </>
+        );
+      })()}
 
       <div className="card" style={{ overflow: "hidden" }}>
         {loading ? (

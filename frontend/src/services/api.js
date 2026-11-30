@@ -1,5 +1,6 @@
 // src/services/api.js — Secure API client with HTTP-only cookies, automatic token refresh queue, and CSRF protection
 import axios from "axios";
+import { clearPersistedCart } from "../utils/persistentCart";
 
 export const BASE_URL = (process.env.REACT_APP_API_URL || "/api").replace(/\/$/, "");
 
@@ -10,6 +11,9 @@ const getCsrfCookie = () => {
   return match ? decodeURIComponent(match[1]) : null;
 };
 
+let csrfToken = null;
+let csrfTokenRequest = null;
+
 const api = axios.create({
   baseURL: BASE_URL,
   timeout: 30000,
@@ -18,10 +22,28 @@ const api = axios.create({
   xsrfHeaderName: "X-XSRF-TOKEN",
 });
 
-// Explicitly ensure XSRF-TOKEN is attached on mutation requests for defense-in-depth
-api.interceptors.request.use((config) => {
-  const xsrf = getCsrfCookie();
-  if (xsrf && !config.headers["X-XSRF-TOKEN"]) {
+const getCsrfToken = () => {
+  if (csrfTokenRequest) return csrfTokenRequest;
+  csrfTokenRequest = api
+    .get("/auth/csrf")
+    .then(({ data }) => {
+      if (typeof data?.csrfToken !== "string" || !data.csrfToken) {
+        throw new Error("The server did not return a CSRF token.");
+      }
+      csrfToken = data.csrfToken;
+      return csrfToken;
+    })
+    .finally(() => {
+      csrfTokenRequest = null;
+    });
+  return csrfTokenRequest;
+};
+
+// For cross-origin frontends the API cookie is not readable from document.cookie.
+api.interceptors.request.use(async (config) => {
+  const method = (config.method || "get").toLowerCase();
+  if (["post", "put", "patch", "delete"].includes(method) && !config.headers["X-XSRF-TOKEN"]) {
+    const xsrf = csrfToken || getCsrfCookie() || (await getCsrfToken());
     config.headers["X-XSRF-TOKEN"] = xsrf;
   }
   return config;
@@ -46,6 +68,8 @@ const isPublicAuthRoute = () =>
 
 api.interceptors.response.use(
   (res) => {
+    const responseToken = res.headers?.["x-csrf-token"] || res.data?.csrfToken;
+    if (typeof responseToken === "string" && responseToken) csrfToken = responseToken;
     // Any successful response proves the server is reachable again.
     window.dispatchEvent(new CustomEvent("api-reachable"));
     return res;
@@ -83,7 +107,8 @@ api.interceptors.response.use(
           return api(originalRequest);
         } catch (refreshErr) {
           processQueue(refreshErr);
-          // Purge session cache while preserving counter cart & local theme
+          // Purge session data and abandoned cart while preserving the local theme.
+          clearPersistedCart();
           ["user", "shop", "isImpersonating", "token", "adminToken"].forEach((k) => localStorage.removeItem(k));
           window.dispatchEvent(new CustomEvent("auth-unauthorized"));
           if (!isPublicAuthRoute()) {
@@ -95,6 +120,7 @@ api.interceptors.response.use(
         }
       } else if (isAuthRoute) {
         if (url.includes("/auth/refresh")) {
+          clearPersistedCart();
           ["user", "shop", "isImpersonating", "token", "adminToken"].forEach((k) => localStorage.removeItem(k));
           window.dispatchEvent(new CustomEvent("auth-unauthorized"));
           if (!isPublicAuthRoute()) {
@@ -129,6 +155,7 @@ export const platformAPI = {
 // ── Auth ─────────────────────────────────────────────────────────────────────
 export const authAPI = {
   register: (data) => api.post("/auth/register", data),
+  validateInvite: (inviteCode) => api.post("/auth/validate-invite", { inviteCode }),
   login: (data) => api.post("/auth/login", data),
   forgotPassword: (data) => api.post("/auth/forgot-password", data),
   resetPassword: (data) => api.post("/auth/reset-password", data),
@@ -143,6 +170,7 @@ export const authAPI = {
 // ── Shop settings ────────────────────────────────────────────────────────────
 export const settingsAPI = {
   get: () => api.get("/settings"),
+  getPos: () => api.get("/settings/pos"),
   update: (data) => api.put("/settings", data),
   resetAppearance: () => api.post("/settings/reset-appearance"),
 };

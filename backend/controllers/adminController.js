@@ -8,7 +8,7 @@ const { asyncHandler, HttpError, str, int, num, bool, round2 } = require("../uti
 const { getPlatformSettings, clearPlatformCache } = require("../utils/settings");
 const { mergePlatform, SIGNUP_POLICY_VERSION } = require("../utils/defaults");
 const { createShopWithOwner } = require("../utils/shopService");
-const { setAuthCookies } = require("../middleware/auth");
+const { setAuthCookies, hashToken } = require("../middleware/auth");
 const { shopPayload } = require("../utils/shopPayload");
 
 // Per-shop numbers come from each shop's own database → cache briefly
@@ -340,7 +340,7 @@ const loginAs = asyncHandler(async (req, res) => {
     res.cookie("adminAccessToken", req.cookies.accessToken, {
       httpOnly: true,
       secure: isProd,
-      sameSite: "lax",
+      sameSite: isProd ? "none" : "lax",
       path: "/",
       maxAge: 7 * 24 * 60 * 60 * 1000,
     });
@@ -349,7 +349,7 @@ const loginAs = asyncHandler(async (req, res) => {
     res.cookie("adminRefreshToken", req.cookies.refreshToken, {
       httpOnly: true,
       secure: isProd,
-      sameSite: "lax",
+      sameSite: isProd ? "none" : "lax",
       path: "/api/auth",
       maxAge: 7 * 24 * 60 * 60 * 1000,
     });
@@ -380,12 +380,37 @@ const returnToAdmin = asyncHandler(async (req, res) => {
   if (!admin || !admin.isActive || !admin.isSuperAdmin) {
     throw new HttpError(403, "Admin user not found or inactive");
   }
+  if ((admin.tokenVersion || 0) !== (decoded.tokenVersion || 0)) {
+    throw new HttpError(401, "Admin session has been revoked");
+  }
+
+  if (!adminRefreshToken) throw new HttpError(401, "Admin session expired");
+  let refreshDecoded;
+  try {
+    const refreshSecret = process.env.JWT_REFRESH_SECRET || `${process.env.JWT_SECRET}_refresh`;
+    refreshDecoded = jwt.verify(adminRefreshToken, refreshSecret);
+  } catch {
+    throw new HttpError(401, "Admin session expired");
+  }
+  if (refreshDecoded.id !== admin.id || (refreshDecoded.tokenVersion || 0) !== (admin.tokenVersion || 0)) {
+    throw new HttpError(401, "Admin session has been revoked");
+  }
+  const savedRefreshToken = await RefreshToken.findOne({
+    where: {
+      userId: admin.id,
+      tokenHash: hashToken(adminRefreshToken),
+      family: refreshDecoded.family,
+      isRevoked: false,
+      expiresAt: { [Op.gt]: new Date() },
+    },
+  });
+  if (!savedRefreshToken) throw new HttpError(401, "Admin session has been revoked");
 
   const isProd = process.env.NODE_ENV === "production";
   res.cookie("accessToken", adminAccessToken, {
     httpOnly: true,
     secure: isProd,
-    sameSite: "lax",
+    sameSite: isProd ? "none" : "lax",
     path: "/",
     maxAge: 15 * 60 * 1000,
   });
@@ -393,13 +418,13 @@ const returnToAdmin = asyncHandler(async (req, res) => {
     res.cookie("refreshToken", adminRefreshToken, {
       httpOnly: true,
       secure: isProd,
-      sameSite: "lax",
+      sameSite: isProd ? "none" : "lax",
       path: "/api/auth",
       maxAge: 7 * 24 * 60 * 60 * 1000,
     });
   }
-  res.clearCookie("adminAccessToken", { httpOnly: true, secure: isProd, sameSite: "lax", path: "/" });
-  res.clearCookie("adminRefreshToken", { httpOnly: true, secure: isProd, sameSite: "lax", path: "/api/auth" });
+  res.clearCookie("adminAccessToken", { httpOnly: true, secure: isProd, sameSite: isProd ? "none" : "lax", path: "/" });
+  res.clearCookie("adminRefreshToken", { httpOnly: true, secure: isProd, sameSite: isProd ? "none" : "lax", path: "/api/auth" });
 
   const platform = await getPlatformSettings();
   res.json({
@@ -457,6 +482,13 @@ const updatePlatform = asyncHandler(async (req, res) => {
   if (b.trialDays !== undefined) next.trialDays = Math.max(1, Math.min(365, int(b.trialDays, 14)));
   if (b.defaultThemeMode !== undefined) next.defaultThemeMode = ["light", "dark", "system"].includes(b.defaultThemeMode) ? b.defaultThemeMode : "light";
   if (b.defaultAccentColor !== undefined && /^#[0-9a-fA-F]{6}$/.test(b.defaultAccentColor)) next.defaultAccentColor = b.defaultAccentColor;
+  if (b.uiFont !== undefined) next.uiFont = ["Inter", "Roboto", "Poppins", "Open Sans"].includes(b.uiFont) ? b.uiFont : "Inter";
+  if (b.receiptFont !== undefined) {
+    next.receiptFont = ["Printer Native Font A", "JetBrains Mono", "Roboto Mono", "Courier Prime"].includes(b.receiptFont)
+      ? b.receiptFont
+      : "Printer Native Font A";
+  }
+  if (b.enforceTabularNums !== undefined) next.enforceTabularNums = bool(b.enforceTabularNums);
   if (b.plans && typeof b.plans === "object") {
     const plans = {};
     Object.entries(b.plans).forEach(([key, v]) => {
