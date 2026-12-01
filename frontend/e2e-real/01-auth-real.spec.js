@@ -62,6 +62,7 @@ test.describe("01. Authentication & Session Management (Real Backend)", () => {
 
     expect(loginResponse.status()).toBe(200);
     await expect(page).toHaveURL(/\/admin/);
-    await expect(page.getByText(/Platform Admin|Businesses|Platform/i).first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+    await expect(page.locator("aside.desktop-sidebar").getByRole("link", { name: "Businesses" })).toBeVisible();
   });
 });

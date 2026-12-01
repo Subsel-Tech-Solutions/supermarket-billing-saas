@@ -13,8 +13,8 @@ function getDbConfig(dbName = "sm_test_shop_1") {
   };
 }
 
-async function queryTenantDb(sql, params = []) {
-  const conn = await mysql.createConnection(getDbConfig("sm_test_shop_1"));
+async function queryDb(dbName, sql, params = []) {
+  const conn = await mysql.createConnection(getDbConfig(dbName));
   try {
     const [rows] = await conn.query(sql, params);
     return rows;
@@ -23,14 +23,39 @@ async function queryTenantDb(sql, params = []) {
   }
 }
 
+async function queryTenantDb(sql, params = []) {
+  return queryDb("sm_test_shop_1", sql, params);
+}
+
 async function queryMasterDb(sql, params = []) {
-  const conn = await mysql.createConnection(getDbConfig("supermart_test_master"));
-  try {
-    const [rows] = await conn.query(sql, params);
-    return rows;
-  } finally {
-    await conn.end();
-  }
+  return queryDb("supermart_test_master", sql, params);
+}
+
+async function fetchCsrfToken(apiContext) {
+  const res = await apiContext.get("/api/auth/csrf");
+  expect(res.status()).toBe(200);
+  const json = await res.json();
+  return json.csrfToken;
+}
+
+async function apiLogin(apiContext, email, password) {
+  const res = await apiContext.post("/api/auth/login", {
+    data: { email, password },
+  });
+  return res;
+}
+
+async function createSignedInApi(playwrightRequest, email, password, baseURL = "http://127.0.0.1:5000") {
+  const api = await playwrightRequest.newContext({ baseURL });
+  const res = await apiLogin(api, email, password);
+  expect(res.status(), `API login for ${email}`).toBe(200);
+  const csrf = await fetchCsrfToken(api);
+  return {
+    api,
+    csrf,
+    headers: (extra = {}) => ({ "X-CSRF-Token": csrf, ...extra }),
+    loginData: (await res.json()).data,
+  };
 }
 
 async function realSignIn(page, email, password) {
@@ -85,6 +110,10 @@ module.exports = {
   realSignOut,
   fieldControl,
   toggleSwitch,
+  queryDb,
   queryTenantDb,
   queryMasterDb,
+  fetchCsrfToken,
+  apiLogin,
+  createSignedInApi,
 };

@@ -178,6 +178,7 @@ const refresh = asyncHandler(async (req, res) => {
 
 // POST /api/auth/logout — revokes session & clears authentication cookies
 const logout = asyncHandler(async (req, res) => {
+  const revokedUserIds = new Set();
   const rawRefreshToken = req.cookies?.refreshToken;
   if (rawRefreshToken) {
     try {
@@ -185,11 +186,44 @@ const logout = asyncHandler(async (req, res) => {
       if (decoded?.family) {
         await revokeTokenFamily(decoded.family);
       }
+      if (decoded?.id) {
+        revokedUserIds.add(decoded.id);
+      }
     } catch {
       // Ignore verification error on logout
       const tokenHash = hashToken(rawRefreshToken);
       await RefreshToken.update({ isRevoked: true }, { where: { tokenHash } });
     }
+  }
+
+  const header = req.headers?.authorization || "";
+  const bearerToken = header.startsWith("Bearer ") ? header.slice(7) : null;
+  const rawAccessToken = req.cookies?.accessToken || bearerToken;
+  if (rawAccessToken && process.env.JWT_SECRET) {
+    try {
+      const decoded = jwt.verify(rawAccessToken, process.env.JWT_SECRET);
+      if (decoded?.id) {
+        revokedUserIds.add(decoded.id);
+      }
+    } catch {
+      /* ignore expired or invalid access token on logout */
+    }
+  }
+
+  const adminRefreshToken = req.cookies?.adminRefreshToken;
+  if (adminRefreshToken) {
+    try {
+      const decodedAdmin = jwt.verify(adminRefreshToken, JWT_REFRESH_SECRET());
+      if (decodedAdmin?.family) {
+        await revokeTokenFamily(decodedAdmin.family);
+      }
+    } catch {
+      await RefreshToken.update({ isRevoked: true }, { where: { tokenHash: hashToken(adminRefreshToken) } });
+    }
+  }
+
+  for (const userId of revokedUserIds) {
+    await revokeAllUserTokens(userId);
   }
 
   clearAuthCookies(res);
@@ -224,6 +258,7 @@ const changePassword = asyncHandler(async (req, res) => {
   const { currentPassword, newPassword } = req.body || {};
   if (!currentPassword || !newPassword) throw new HttpError(400, "Both passwords are required");
   if (String(newPassword).length < 6) throw new HttpError(400, "New password must be at least 6 characters");
+  if (String(newPassword).length > 128) throw new HttpError(400, "New password must not exceed 128 characters");
   const user = await User.findByPk(req.user.id);
   if (!(await user.comparePassword(currentPassword))) throw new HttpError(400, "Current password is incorrect");
 

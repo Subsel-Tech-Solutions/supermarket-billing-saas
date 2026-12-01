@@ -907,11 +907,13 @@
     box-shadow: 0 -10px 44px rgba(29, 23, 17, 0.28);
     z-index: 62;
     transform: translateY(100%);
+    pointer-events: none;
     transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }
   .billing-cart.open {
     transform: translateY(0);
+    pointer-events: auto;
   }
   .billing-cart-close {
     display: flex;

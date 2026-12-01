@@ -11,25 +11,20 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import toast from "react-hot-toast";
+import JsBarcode from "jsbarcode";
 import { productAPI } from "../../services/api";
 import { numericOnly, blockNonNumericKeys, escapeHtml, getErrorMessage } from "../../utils/helpers";
+import { printHtml } from "../../utils/receipt";
 import { Breadcrumbs } from "../shared/UI";
 
-function useJsBarcode() {
-  const [ready, setReady] = useState(!!window.JsBarcode);
-  useEffect(() => {
-    if (window.JsBarcode) {
-      setReady(true);
-      return;
-    }
-    const s = document.createElement("script");
-    s.src =
-      "https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js";
-    s.onload = () => setReady(true);
-    document.head.appendChild(s);
-  }, []);
-  return ready;
-}
+const cleanSvg = (html) => {
+  if (!html || typeof html !== "string") return "";
+  return html
+    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, "")
+    .replace(/<foreignObject\b[\s\S]*?<\/foreignObject>/gi, "")
+    .replace(/\s+on\w+\s*=\s*(?:(['"]).*?\1|[^\s>]+)/gi, "")
+    .replace(/(href|xlink:href)\s*=\s*(['"])\s*javascript:[\s\S]*?\2/gi, "");
+};
 
 const genBarcode = () => {
   const d = Array.from({ length: 12 }, () => Math.floor(Math.random() * 10));
@@ -40,11 +35,10 @@ const genBarcode = () => {
 
 function BarcodeImage({ value, width = 1.5, height = 40 }) {
   const ref = useRef();
-  const barcodeReady = useJsBarcode();
   useEffect(() => {
-    if (!barcodeReady || !ref.current || !value) return;
+    if (!ref.current || !value) return;
     try {
-      window.JsBarcode(ref.current, value, {
+      JsBarcode(ref.current, value, {
         format: "CODE128",
         width,
         height,
@@ -57,7 +51,7 @@ function BarcodeImage({ value, width = 1.5, height = 40 }) {
         lineColor: "#000000",
       });
     } catch (_) {}
-  }, [value, barcodeReady, width, height]);
+  }, [value, width, height]);
   return <svg ref={ref} />;
 }
 
@@ -297,7 +291,7 @@ export default function BarcodeGenerator() {
         (label, i) => `
       <div class="label-card">
         <div class="product-name">${escapeHtml(label.name || "")}</div>
-        <div class="barcode-area">${(svgMap[i] || "").replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, "").replace(/\s+on\w+\s*=\s*(['"]).*?\1/gi, "")}</div>
+        <div class="barcode-area">${cleanSvg(svgMap[i] || "")}</div>
         <div class="price-row">
           ${label.mrp ? `<span style="font-weight:800;font-size:13px;color:#888;">MRP <span class="mrp">₹${escapeHtml(label.mrp)}</span></span>` : `<span></span>`}
           <span class="price">₹${escapeHtml(label.price || "")}</span>
@@ -306,8 +300,7 @@ export default function BarcodeGenerator() {
       )
       .join("");
 
-    const printWindow = window.open("", "_blank");
-    printWindow.document.write(`<!DOCTYPE html><html><head><title>Labels</title>
+    const ok = printHtml(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Labels</title>
       <style>
         *{margin:0;padding:0;box-sizing:border-box;}
         body{font-family:Helvetica,Arial,sans-serif;background:#fff;}
@@ -323,9 +316,8 @@ export default function BarcodeGenerator() {
       </style>
     </head><body>
       <div class="grid">${labelHTML}</div>
-      <script>window.onload=function(){setTimeout(function(){window.print();},500);};</script>
     </body></html>`);
-    printWindow.document.close();
+    if (!ok) toast.error("Could not open the print dialog");
   };
 
   return (

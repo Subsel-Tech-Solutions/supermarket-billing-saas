@@ -66,7 +66,7 @@ export default function CustomerDetails() {
   const reminder = () => {
     const phone = String(c.phone || "").replace(/\D/g, "");
     const text = `Dear ${c.name}, your pending balance at ${settings.businessName} is ${formatCurrency(balance)}. Kindly clear it at your earliest convenience. Thank you!`;
-    window.open(`https://wa.me/${phone.length === 10 ? `91${phone}` : phone}?text=${encodeURIComponent(text)}`, "_blank");
+    window.open(`https://wa.me/${phone.length === 10 ? `91${phone}` : phone}?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
   };
 
   return (

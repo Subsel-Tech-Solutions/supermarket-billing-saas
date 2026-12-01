@@ -18,7 +18,7 @@ const isAllowedOrigin = (origin, env = process.env) => {
     .filter(Boolean);
 
   if (isProd) return allowed.length > 0 && !allowed.includes("*") && allowed.includes(origin);
-  if (allowed.length === 0 || allowed.includes("*")) return true;
+  if (allowed.includes("*")) return true;
   return allowed.includes(origin) || isLocalhost(origin);
 };
 

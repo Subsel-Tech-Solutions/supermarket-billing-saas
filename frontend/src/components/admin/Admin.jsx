@@ -1502,8 +1502,8 @@ function ShopModal({ shopId, onClose, onChanged, plans }) {
   const s = data?.shop;
   const own = s && myShop && s.id === myShop.id;
   const selectedPlan = plans?.[form.plan];
-  const overUserLimit = selectedPlan?.maxUsers > 0 && data.users.length > selectedPlan.maxUsers;
-  const overProductLimit = selectedPlan?.maxProducts > 0 && s?.products > selectedPlan.maxProducts;
+  const overUserLimit = selectedPlan?.maxUsers > 0 && (data?.users?.length || 0) > selectedPlan.maxUsers;
+  const overProductLimit = selectedPlan?.maxProducts > 0 && (s?.products || 0) > selectedPlan.maxProducts;
   return (
     <Modal isOpen={!!shopId} onClose={onClose} title={s ? s.name : "Business"} maxWidth={720}>
       {!data ? (

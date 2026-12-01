@@ -186,7 +186,7 @@ test("platform admin signs in and reaches the admin dashboard", async ({ page })
 
   await expect(page).toHaveURL(/\/admin$/);
   await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
-  await expect(page.getByText("Total Businesses")).toBeVisible();
-  await expect(page.locator("nav").getByRole("link", { name: "Businesses" })).toBeVisible();
+  await expect(page.locator(".admin-console-page").getByText("Businesses", { exact: true })).toBeVisible();
+  await expect(page.locator(".desktop-sidebar nav").getByRole("link", { name: "Businesses" })).toBeVisible();
   await expect(page.locator("nav").getByRole("link", { name: "Billing" })).toHaveCount(0);
 });

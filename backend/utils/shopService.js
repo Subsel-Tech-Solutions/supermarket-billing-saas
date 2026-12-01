@@ -30,6 +30,7 @@ const createShopWithOwner = async ({
   const mail = String(email || "").trim().toLowerCase();
   if (!name || !mail || !password) throw new HttpError(400, "Business name, email and password are required");
   if (String(password).length < 6) throw new HttpError(400, "Password must be at least 6 characters");
+  if (String(password).length > 128) throw new HttpError(400, "Password must not exceed 128 characters");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) throw new HttpError(400, "Enter a valid email address");
 
   const platform = await getPlatformSettings();

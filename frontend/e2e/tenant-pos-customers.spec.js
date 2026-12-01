@@ -92,12 +92,12 @@ test.describe("Tenant POS Billing, Sales History, Customers & Day Closing", () =
 
     // Filter Due only
     await page.getByLabel("Due only").check();
-    await expect(page.getByText("INV-000002")).toBeVisible();
-    await expect(page.getByText("INV-000001")).toHaveCount(0);
+    await expect(page.locator("tbody").getByText("INV-000002")).toBeVisible();
+    await expect(page.locator("tbody").getByText("INV-000001")).toHaveCount(0);
     await page.getByRole("button", { name: "Clear" }).click();
 
     // Open INV-000001 -> Partial return of 1 Basmati Rice
-    await page.getByText("INV-000001").click();
+    await page.locator("tbody").getByText("INV-000001").click();
     const billModal = page.getByRole("dialog", { name: "INV-000001" });
     await expect(billModal.getByText("Basmati Rice")).toBeVisible();
     await billModal.getByRole("button", { name: "Return items" }).click();
@@ -131,7 +131,7 @@ test.describe("Tenant POS Billing, Sales History, Customers & Day Closing", () =
     await billModal.getByRole("button", { name: "Close" }).click();
 
     // Open INV-000002 -> Cancel bill
-    await page.getByText("INV-000002").click();
+    await page.locator("tbody").getByText("INV-000002").click();
     const inv2Modal = page.getByRole("dialog", { name: "INV-000002" });
     await inv2Modal.getByRole("button", { name: "Return items" }).click();
     const unpaidReturn = page.getByRole("dialog", { name: /Return — INV-000002/ });

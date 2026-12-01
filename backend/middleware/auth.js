@@ -93,7 +93,7 @@ const clearAuthCookies = (res) => {
   res.clearCookie("refreshToken", { ...opts, path: "/api/auth" });
   res.clearCookie("XSRF-TOKEN", { ...cookieOptions(), path: "/" });
   res.clearCookie("adminAccessToken", { ...opts, path: "/" });
-  res.clearCookie("adminRefreshToken", { ...opts, path: "/api/auth" });
+  res.clearCookie("adminRefreshToken", { ...opts, path: "/api" });
 };
 
 const revokeAllUserTokens = async (userId) => {
@@ -227,12 +227,15 @@ const ROLE_PERMISSIONS = Object.freeze({
 
 const KNOWN_PERMISSIONS = new Set(Object.values(ROLE_PERMISSIONS).flat());
 
+const hasPermission = (user, isSuperAdmin, permission) =>
+  Boolean(isSuperAdmin || (user?.role && ROLE_PERMISSIONS[user.role]?.includes(permission)));
+
 const authorize = (permission) => {
   if (!KNOWN_PERMISSIONS.has(permission)) {
     throw new Error(`Unknown authorization permission: ${permission}`);
   }
   return (req, res, next) => {
-    if (req.isSuperAdmin || ROLE_PERMISSIONS[req.user?.role]?.includes(permission)) return next();
+    if (hasPermission(req.user, req.isSuperAdmin, permission)) return next();
     return deny(res, 403, "You don't have permission to do this", "FORBIDDEN");
   };
 };
@@ -246,6 +249,7 @@ module.exports = {
   protect,
   requireActiveSubscription,
   authorize,
+  hasPermission,
   ROLE_PERMISSIONS,
   requireSuperAdmin,
   signAccessToken,

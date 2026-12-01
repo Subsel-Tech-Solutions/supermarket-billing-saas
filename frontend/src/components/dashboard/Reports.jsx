@@ -170,10 +170,23 @@ export default function Reports() {
 
   const exportCSV = () => {
     if (!data) return;
+    const ownerView = can("owner");
     const name = `${tab}_${range.startDate}_to_${range.endDate}.csv`;
     if (tab === "sales") downloadCSV(name, [["Date", "Bills", "Revenue", "Tax", "Discount"], ...data.daily.map((d) => [d.date, d.bills, d.revenue, d.tax, d.discount])]);
-    if (tab === "products") downloadCSV(name, [["Product", "Qty sold", "Revenue", "Profit", "Bills"], ...data.topProducts.map((p) => [p.productName, p.totalSold, p.totalRevenue, p.profit, p.orderCount])]);
-    if (tab === "categories") downloadCSV(name, [["Category", "Qty", "Revenue", "Profit"], ...data.categories.map((c) => [c.category, c.qty, c.revenue, c.profit])]);
+    if (tab === "products")
+      downloadCSV(
+        name,
+        ownerView
+          ? [["Product", "Qty sold", "Revenue", "Profit", "Bills"], ...data.topProducts.map((p) => [p.productName, p.totalSold, p.totalRevenue, p.profit, p.orderCount])]
+          : [["Product", "Qty sold", "Revenue", "Bills"], ...data.topProducts.map((p) => [p.productName, p.totalSold, p.totalRevenue, p.orderCount])],
+      );
+    if (tab === "categories")
+      downloadCSV(
+        name,
+        ownerView
+          ? [["Category", "Qty", "Revenue", "Profit"], ...data.categories.map((c) => [c.category, c.qty, c.revenue, c.profit])]
+          : [["Category", "Qty", "Revenue"], ...data.categories.map((c) => [c.category, c.qty, c.revenue])],
+      );
     if (tab === "gst")
       downloadCSV(name, [
         ["GST %", "Supply", "Taxable", "CGST", "SGST", "IGST", "Total tax", "Invoice value"],
@@ -183,13 +196,21 @@ export default function Reports() {
         ["HSN", "GST %", "Qty", "Taxable", "Tax"],
         ...data.hsn.map((h) => [h.hsn, h.rate, h.qty, h.taxable, h.tax]),
       ]);
-    if (tab === "profit") downloadCSV(name, [["Date", "Revenue", "Tax", "Cost", "Gross profit"], ...data.daily.map((d) => [d.date, d.revenue, d.tax, d.cost, d.profit])]);
+    if (tab === "profit" && ownerView) downloadCSV(name, [["Date", "Revenue", "Tax", "Cost", "Gross profit"], ...data.daily.map((d) => [d.date, d.revenue, d.tax, d.cost, d.profit])]);
     if (tab === "staff") downloadCSV(name, [["Cashier", "Bills", "Revenue", "Discount", "Cancelled"], ...data.staff.map((s) => [s.cashier, s.bills, s.revenue, s.discount, s.cancelled])]);
     if (tab === "stock")
-      downloadCSV(name, [
-        ["Product", "Barcode", "Category", "Opening", "Inward", "Sold", "Adjustment", "Closing", "Cost", "Stock value"],
-        ...data.map((r) => [r.name, r.barcode, r.category, r.openingStock, r.inward, r.soldQty, r.adjustment, r.closingStock, r.costPrice, r.stockValue]),
-      ]);
+      downloadCSV(
+        name,
+        ownerView
+          ? [
+              ["Product", "Barcode", "Category", "Opening", "Inward", "Sold", "Adjustment", "Closing", "Cost", "Stock value"],
+              ...data.map((r) => [r.name, r.barcode, r.category, r.openingStock, r.inward, r.soldQty, r.adjustment, r.closingStock, r.costPrice, r.stockValue]),
+            ]
+          : [
+              ["Product", "Barcode", "Category", "Opening", "Inward", "Sold", "Adjustment", "Closing"],
+              ...data.map((r) => [r.name, r.barcode, r.category, r.openingStock, r.inward, r.soldQty, r.adjustment, r.closingStock]),
+            ],
+      );
     if (tab === "expiry")
       downloadCSV(name, [["Product", "Barcode", "Batch", "Expiry", "Qty"], ...[...data.expired, ...data.expiring].map((p) => [p.name, p.barcode, p.batchNo, p.expiryDate, p.quantity])]);
     if (tab === "audit")
@@ -619,7 +640,7 @@ export default function Reports() {
               <button className="btn-ghost" onClick={load}>Try again</button>
             </div>
           )}
-          <ReportBody tab={tab} data={data} />
+          <ReportBody tab={tab} data={data} canSeeProfit={can("owner")} />
         </>
       ) : loadError ? (
         <EmptyState
@@ -637,7 +658,7 @@ export default function Reports() {
   );
 }
 
-function ReportBody({ tab, data }) {
+function ReportBody({ tab, data, canSeeProfit }) {
   const sym = currencySymbol();
   if (tab === "sales") {
     const s = data.summary || {};
@@ -895,7 +916,8 @@ function ReportBody({ tab, data }) {
     );
   }
 
-  if (tab === "products")
+  if (tab === "products") {
+    const showProfit = canSeeProfit && data.topProducts.some((p) => p.profit !== undefined);
     return (
       <div className="card" style={{ overflow: "hidden" }}>
         <Table>
@@ -905,7 +927,7 @@ function ReportBody({ tab, data }) {
               <Th>Product</Th>
               <Th align="right">Qty sold</Th>
               <Th align="right">Revenue</Th>
-              <Th align="right">Profit</Th>
+              {showProfit && <Th align="right">Profit</Th>}
               <Th align="right">Bills</Th>
             </tr>
           </thead>
@@ -916,9 +938,11 @@ function ReportBody({ tab, data }) {
                 <Td primary style={{ fontWeight: 500 }}>{p.productName}</Td>
                 <Td label="Qty sold" align="right" mono>{formatQty(p.totalSold)}</Td>
                 <Td label="Revenue" align="right" mono>{formatCurrency(p.totalRevenue)}</Td>
-                <Td label="Profit" align="right" mono style={{ color: p.profit < 0 ? "var(--danger)" : "var(--success)" }}>
-                  {formatCurrency(p.profit)}
-                </Td>
+                {showProfit && (
+                  <Td label="Profit" align="right" mono style={{ color: p.profit < 0 ? "var(--danger)" : "var(--success)" }}>
+                    {formatCurrency(p.profit)}
+                  </Td>
+                )}
                 <Td label="Bills" align="right" mono>{p.orderCount}</Td>
               </tr>
             ))}
@@ -927,8 +951,10 @@ function ReportBody({ tab, data }) {
         {!data.topProducts.length && <EmptyState icon={ShoppingBag} title="No sales in this period" />}
       </div>
     );
+  }
 
-  if (tab === "categories")
+  if (tab === "categories") {
+    const showProfit = canSeeProfit && data.categories.some((c) => c.profit !== undefined);
     return (
       <div className="card" style={{ overflow: "hidden" }}>
         <Table>
@@ -937,7 +963,7 @@ function ReportBody({ tab, data }) {
               <Th>Category</Th>
               <Th align="right">Qty</Th>
               <Th align="right">Revenue</Th>
-              <Th align="right">Profit</Th>
+              {showProfit && <Th align="right">Profit</Th>}
             </tr>
           </thead>
           <tbody>
@@ -946,7 +972,7 @@ function ReportBody({ tab, data }) {
                 <Td primary style={{ fontWeight: 500 }}>{c.category}</Td>
                 <Td label="Qty" align="right" mono>{formatQty(c.qty)}</Td>
                 <Td label="Revenue" align="right" mono>{formatCurrency(c.revenue)}</Td>
-                <Td label="Profit" align="right" mono>{formatCurrency(c.profit)}</Td>
+                {showProfit && <Td label="Profit" align="right" mono>{formatCurrency(c.profit)}</Td>}
               </tr>
             ))}
           </tbody>
@@ -954,6 +980,7 @@ function ReportBody({ tab, data }) {
         {!data.categories.length && <EmptyState icon={Layers} title="No sales in this period" />}
       </div>
     );
+  }
 
   if (tab === "gst")
     return (
@@ -1123,12 +1150,13 @@ function ReportBody({ tab, data }) {
     );
 
   if (tab === "stock") {
-    const value = data.reduce((a, r) => a + r.stockValue, 0);
+    const showStockValue = canSeeProfit && data.some((r) => r.stockValue !== undefined && r.stockValue !== null);
+    const value = showStockValue ? data.reduce((a, r) => a + (Number(r.stockValue) || 0), 0) : 0;
     return (
       <>
         <div className="grid-stats-sm" style={{ marginBottom: 16 }}>
           <MiniStat label="Products" value={data.length} />
-          <MiniStat label="Closing stock value (cost)" value={formatCurrency(value)} tone="accent" />
+          {showStockValue && <MiniStat label="Closing stock value (cost)" value={formatCurrency(value)} tone="accent" />}
         </div>
         <div className="card" style={{ overflow: "hidden" }}>
           <Table minWidth={900}>
@@ -1140,7 +1168,7 @@ function ReportBody({ tab, data }) {
                 <Th align="right">Sold</Th>
                 <Th align="right">Adjust</Th>
                 <Th align="right">Closing</Th>
-                <Th align="right">Value</Th>
+                {showStockValue && <Th align="right">Value</Th>}
               </tr>
             </thead>
             <tbody>
@@ -1157,7 +1185,7 @@ function ReportBody({ tab, data }) {
                   <Td label="Closing" align="right" mono style={{ fontWeight: 600 }}>
                     {formatQty(r.closingStock, r.unit)}
                   </Td>
-                  <Td label="Value" align="right" mono>{formatCurrency(r.stockValue)}</Td>
+                  {showStockValue && <Td label="Value" align="right" mono>{formatCurrency(r.stockValue)}</Td>}
                 </tr>
               ))}
             </tbody>
@@ -1169,12 +1197,13 @@ function ReportBody({ tab, data }) {
 
   if (tab === "expiry") {
     const rows = [...data.expired, ...data.expiring];
+    const showRiskValue = canSeeProfit && data.valueAtRisk !== undefined && data.valueAtRisk !== null;
     return (
       <>
         <div className="grid-stats-sm" style={{ marginBottom: 16 }}>
           <MiniStat label="Already expired" value={data.expired.length} tone="danger" />
           <MiniStat label={`Expiring in ${data.days} days`} value={data.expiring.length} tone="accent" />
-          <MiniStat label="Stock value at risk" value={formatCurrency(data.valueAtRisk)} />
+          {showRiskValue && <MiniStat label="Stock value at risk" value={formatCurrency(data.valueAtRisk)} />}
         </div>
         <div className="card" style={{ overflow: "hidden" }}>
           <Table>

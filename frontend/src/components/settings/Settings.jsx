@@ -134,11 +134,10 @@ const ToggleList = ({ children }) => (
 const readLogo = (file) =>
   new Promise((resolve, reject) => {
     if (!file) return reject(new Error("No file"));
-    if (!/^image\/(png|jpe?g|webp|svg\+xml)$/.test(file.type)) return reject(new Error("Use a PNG, JPG, WEBP or SVG image"));
+    if (!/^image\/(png|jpe?g|webp)$/.test(file.type)) return reject(new Error("Use a PNG, JPG or WEBP image"));
     const reader = new FileReader();
     reader.onerror = () => reject(new Error("Could not read file"));
     reader.onload = () => {
-      if (file.type === "image/svg+xml") return resolve(reader.result);
       const img = new Image();
       img.onload = () => {
         const max = 256;

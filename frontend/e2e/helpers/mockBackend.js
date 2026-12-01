@@ -1342,6 +1342,7 @@ async function installMockApi(page, state = createMockState()) {
     }
     if (path === "/products/bulk-import" && method === "POST") {
       if (!requireWriteSubscription()) return;
+      if (u.role === "cashier" && !u.isSuperAdmin) return fail(403, "Not allowed");
       const list = Array.isArray(body.products) ? body.products : [];
       let created = 0;
       let updated = 0;
@@ -1462,6 +1463,7 @@ async function installMockApi(page, state = createMockState()) {
     const prodStockMatch = path.match(/^\/products\/(\d+)\/stock$/);
     if (prodStockMatch && method === "PATCH") {
       if (!requireWriteSubscription()) return;
+      if (u.role === "cashier" && !u.isSuperAdmin) return fail(403, "Not allowed");
       const pid = parseInt(prodStockMatch[1], 10);
       const p = db.products.find((x) => x.id === pid);
       if (!p) return fail(404, "Product not found");
@@ -1486,6 +1488,7 @@ async function installMockApi(page, state = createMockState()) {
     }
     const prodMoveMatch = path.match(/^\/products\/(\d+)\/movements$/);
     if (prodMoveMatch && method === "GET") {
+      if (u.role === "cashier" && !u.isSuperAdmin) return fail(403, "Not allowed");
       const pid = parseInt(prodMoveMatch[1], 10);
       const movements = db.stockMovements.filter((m) => m.productId === pid);
       return ok({ movements, total: movements.length, page: 1, pages: 1 });
@@ -1498,11 +1501,15 @@ async function installMockApi(page, state = createMockState()) {
       if (method === "GET") return ok({ product: p });
       if (method === "PUT") {
         if (!requireWriteSubscription()) return;
+        if (u.role === "cashier" && !u.isSuperAdmin) return fail(403, "Not allowed");
+        const nextPrice = body.price !== undefined ? round2(body.price) : p.price;
+        const nextMrp = body.mrp === null || body.mrp === "" ? null : body.mrp !== undefined ? round2(body.mrp) : p.mrp;
+        if (nextMrp && nextPrice > nextMrp) return fail(400, "Selling price cannot exceed MRP");
         const oldPrice = p.price;
         Object.assign(p, {
           ...body,
-          price: body.price !== undefined ? round2(body.price) : p.price,
-          mrp: body.mrp === null || body.mrp === "" ? null : body.mrp !== undefined ? round2(body.mrp) : p.mrp,
+          price: nextPrice,
+          mrp: nextMrp,
           costPrice: body.costPrice !== undefined ? round2(body.costPrice) : p.costPrice,
         });
         if (oldPrice !== p.price) {
@@ -1512,6 +1519,7 @@ async function installMockApi(page, state = createMockState()) {
       }
       if (method === "DELETE") {
         if (!requireWriteSubscription()) return;
+        if (u.role === "cashier" && !u.isSuperAdmin) return fail(403, "Not allowed");
         p.isActive = false;
         return ok({}, "Product deleted successfully");
       }
@@ -1550,6 +1558,12 @@ async function installMockApi(page, state = createMockState()) {
     }
     if (path === "/customers" && method === "POST") {
       if (!requireWriteSubscription()) return;
+      const isCashier = u.role === "cashier" && !u.isSuperAdmin;
+      if (isCashier && body.creditLimit !== undefined && body.creditLimit !== null && String(body.creditLimit).trim() !== "") {
+        if (body.creditLimit === "unlimited" || num(body.creditLimit) > 0) {
+          return fail(403, "Cashiers are not allowed to assign customer credit limits");
+        }
+      }
       const phone = String(body.phone || "").trim();
       if (!phone) return fail(400, "Phone is required");
       if (db.customers.some((c) => c.isActive && c.phone === phone)) return fail(409, "Customer with this phone already exists");
@@ -1561,7 +1575,7 @@ async function installMockApi(page, state = createMockState()) {
         address: body.address || "",
         gstNumber: body.gstNumber || "",
         balance: round2(body.balance || 0),
-        creditLimit: round2(body.creditLimit || 0),
+        creditLimit: isCashier ? 0 : round2(body.creditLimit || 0),
         loyaltyPoints: 0,
         totalSpent: 0,
         totalBills: 0,
@@ -1622,14 +1636,23 @@ async function installMockApi(page, state = createMockState()) {
       }
       if (method === "PUT") {
         if (!requireWriteSubscription()) return;
+        const isCashier = u.role === "cashier" && !u.isSuperAdmin;
+        if (isCashier && body.creditLimit !== undefined) {
+          const reqLim = body.creditLimit === null || body.creditLimit === "" || body.creditLimit === "unlimited" ? null : round2(body.creditLimit);
+          const curLim = c.creditLimit === null ? null : round2(num(c.creditLimit));
+          if (reqLim !== curLim) {
+            return fail(403, "Cashiers are not allowed to change customer credit limits");
+          }
+        }
         Object.assign(c, {
           ...body,
-          creditLimit: body.creditLimit !== undefined ? round2(body.creditLimit) : c.creditLimit,
+          creditLimit: !isCashier && body.creditLimit !== undefined ? round2(body.creditLimit) : c.creditLimit,
         });
         return ok({ customer: c }, "Customer updated");
       }
       if (method === "DELETE") {
         if (!requireWriteSubscription()) return;
+        if (u.role === "cashier" && !u.isSuperAdmin) return fail(403, "Not allowed");
         if (num(c.balance) > 0.01) return fail(400, "Settle customer due before removing");
         c.isActive = false;
         return ok({}, "Customer removed");
@@ -2316,6 +2339,11 @@ async function installMockApi(page, state = createMockState()) {
     }
 
     // Reports
+    if (path.startsWith("/reports/") && u.role === "cashier" && !u.isSuperAdmin) {
+      return fail(403, "You don't have permission to do this");
+    }
+    const canSeeProfit = u.role === "owner" || Boolean(u.isSuperAdmin);
+
     if (path === "/reports/dashboard" && method === "GET") {
       const activeBills = db.bills.filter((b) => b.status !== "cancelled");
       const todayRev = round2(activeBills.reduce((a, b) => a + (num(b.totalAmount) - num(b.returnedAmount)), 0));
@@ -2328,8 +2356,7 @@ async function installMockApi(page, state = createMockState()) {
       const todayTax = round2(activeBills.reduce((a, b) => a + num(b.taxAmount), 0));
       const grossProfit = round2(todayRev - todayTax - todayCost);
       const monthExp = round2(db.expenses.reduce((a, e) => a + num(e.amount), 0));
-      const cashier = u.role === "cashier" && !u.isSuperAdmin;
-      const hide = (v) => (cashier ? null : v);
+      const hide = (v) => (canSeeProfit ? v : null);
 
       const payMap = {};
       activeBills.forEach((b) => {
@@ -2363,7 +2390,7 @@ async function installMockApi(page, state = createMockState()) {
       );
 
       return ok({
-        canSeeProfit: !cashier,
+        canSeeProfit,
         today: {
           revenue: todayRev,
           bills: activeBills.length,
@@ -2423,8 +2450,7 @@ async function installMockApi(page, state = createMockState()) {
           totalDiscount,
           totalDue,
           totalReturns,
-          grossProfit: round2(totalRevenue - totalTax - costOfGoods),
-          costOfGoods,
+          ...(canSeeProfit ? { grossProfit: round2(totalRevenue - totalTax - costOfGoods), costOfGoods } : {}),
           duesCollected,
         },
         payments: Object.entries(payMap).map(([method, amount]) => ({ method, amount })),
@@ -2439,11 +2465,20 @@ async function installMockApi(page, state = createMockState()) {
         .filter((b) => b.status !== "cancelled")
         .forEach((b) =>
           b.items.forEach((it) => {
-            const cur = map[it.productId] || { productId: it.productId, productName: it.productName, totalSold: 0, totalRevenue: 0, profit: 0, orderCount: 0 };
+            const cur = map[it.productId] || {
+              productId: it.productId,
+              productName: it.productName,
+              totalSold: 0,
+              totalRevenue: 0,
+              ...(canSeeProfit ? { profit: 0 } : {}),
+              orderCount: 0,
+            };
             const qty = num(it.quantity) - num(it.returnedQty);
             cur.totalSold = round3(cur.totalSold + qty);
             cur.totalRevenue = round2(cur.totalRevenue + num(it.totalPrice));
-            cur.profit = round2(cur.profit + num(it.totalPrice) - num(it.taxAmount) - num(it.costPrice) * qty);
+            if (canSeeProfit) {
+              cur.profit = round2(cur.profit + num(it.totalPrice) - num(it.taxAmount) - num(it.costPrice) * qty);
+            }
             cur.orderCount += 1;
             map[it.productId] = cur;
           }),
@@ -2459,11 +2494,18 @@ async function installMockApi(page, state = createMockState()) {
           b.items.forEach((it) => {
             const p = db.products.find((x) => x.id === it.productId);
             const cat = p?.category || "Uncategorised";
-            const cur = map[cat] || { category: cat, qty: 0, revenue: 0, profit: 0 };
+            const cur = map[cat] || {
+              category: cat,
+              qty: 0,
+              revenue: 0,
+              ...(canSeeProfit ? { profit: 0 } : {}),
+            };
             const qty = num(it.quantity) - num(it.returnedQty);
             cur.qty = round3(cur.qty + qty);
             cur.revenue = round2(cur.revenue + num(it.totalPrice));
-            cur.profit = round2(cur.profit + num(it.totalPrice) - num(it.taxAmount) - num(it.costPrice) * qty);
+            if (canSeeProfit) {
+              cur.profit = round2(cur.profit + num(it.totalPrice) - num(it.taxAmount) - num(it.costPrice) * qty);
+            }
             map[cat] = cur;
           }),
         );
@@ -2608,14 +2650,14 @@ async function installMockApi(page, state = createMockState()) {
           category: p.category,
           unit: p.unit,
           price: p.price,
-          costPrice: p.costPrice,
+          ...(canSeeProfit ? { costPrice: p.costPrice } : {}),
           openingStock: p.quantity,
           inward: 0,
           soldQty: 0,
           adjustment: 0,
           closingStock: p.quantity,
           currentStock: p.quantity,
-          stockValue: round2(Math.max(0, num(p.quantity)) * num(p.costPrice)),
+          ...(canSeeProfit ? { stockValue: round2(Math.max(0, num(p.quantity)) * num(p.costPrice)) } : {}),
         }));
       return ok(rows);
     }
@@ -2630,7 +2672,9 @@ async function installMockApi(page, state = createMockState()) {
         days,
         expired: list.filter((p) => p.expiryDate < today),
         expiring: list.filter((p) => p.expiryDate >= today),
-        valueAtRisk: round2(list.reduce((a, p) => a + Math.max(0, num(p.quantity)) * num(p.costPrice), 0)),
+        ...(canSeeProfit
+          ? { valueAtRisk: round2(list.reduce((a, p) => a + Math.max(0, num(p.quantity)) * num(p.costPrice), 0)) }
+          : {}),
       });
     }
 
@@ -2654,7 +2698,9 @@ async function signIn(page, email, password) {
 // Locate an input/select/textarea inside a <Field label="..."> component (which lacks htmlFor)
 function fieldControl(root, labelText) {
   return root
-    .locator(`xpath=.//label[starts-with(normalize-space(.), "${labelText}")]/..//*[self::input or self::select or self::textarea]`)
+    .locator(
+      `xpath=.//label[starts-with(normalize-space(.), "${labelText}")]/ancestor::*[.//*[self::input or self::select or self::textarea]][1]//*[self::input or self::select or self::textarea]`,
+    )
     .first();
 }
 

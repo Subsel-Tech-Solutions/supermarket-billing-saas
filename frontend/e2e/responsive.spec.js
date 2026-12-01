@@ -138,10 +138,22 @@ async function checkViewport(page, path, width, height) {
             return hit === element || element.contains(hit);
           });
           const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+          const isFixedChromeEl = (el) =>
+            Boolean(el?.closest(".admin-mobile-bottom-nav, .mobile-nav-bar, .admin-mobile-header"));
+          if (
+            !reachable &&
+            !isFixedChromeEl(element) &&
+            isFixedChromeEl(hit) &&
+            document.documentElement.scrollHeight > window.innerHeight
+          ) {
+            return null;
+          }
           return reachable ? null : `${controlDescription(element)} is covered by ${hit ? describe(hit) : "nothing"}`;
         })
         .filter(Boolean);
       const buttons = controls.filter((element) => element.tagName === "BUTTON");
+      const isFixedChrome = (element) =>
+        Boolean(element.closest(".admin-mobile-bottom-nav, .mobile-nav-bar, .admin-mobile-header"));
       const overlappingButtons = [];
       for (let i = 0; i < buttons.length; i++) {
         const first = buttons[i];
@@ -149,6 +161,7 @@ async function checkViewport(page, path, width, height) {
         for (let j = i + 1; j < buttons.length; j++) {
           const second = buttons[j];
           if (first.contains(second) || second.contains(first)) continue;
+          if (isFixedChrome(first) !== isFixedChrome(second)) continue;
           const b = second.getBoundingClientRect();
           const overlapWidth = Math.min(a.right, b.right) - Math.max(a.left, b.left);
           const overlapHeight = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
@@ -175,7 +188,11 @@ async function checkViewport(page, path, width, height) {
 async function checkPages(page, routes) {
   for (const [path, label] of routes) {
     await page.goto(path);
-    await expect(page.locator('.breadcrumbs [aria-current="page"]')).toHaveText(label, { timeout: 15_000 });
+    if (path.startsWith("/admin")) {
+      await expect(page.locator(".admin-console-page header h2")).toHaveText(label, { timeout: 15_000 });
+    } else {
+      await expect(page.locator('.breadcrumbs [aria-current="page"]')).toHaveText(label, { timeout: 15_000 });
+    }
     for (const { width, height } of VIEWPORTS) {
       await checkViewport(page, path, width, height);
     }

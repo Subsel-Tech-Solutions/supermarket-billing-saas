@@ -1,6 +1,7 @@
 // controllers/reportsController.js — analytics for ONE business (its own database)
 const { Op, QueryTypes, literal } = require("sequelize");
 const { asyncHandler, round2, round3, int, paging, str } = require("../utils/helpers");
+const { hasPermission } = require("../middleware/auth");
 const { getShopSettings } = require("../utils/settings");
 const { todayRange, monthRange, rangeFromStrings, offsetString, localDateString } = require("../utils/dates");
 
@@ -177,12 +178,12 @@ const getDashboard = asyncHandler(async (req, res) => {
   ]);
   const counts = stockCounts[0] || {};
 
-  const cashier = req.user.role === "cashier" && !req.isSuperAdmin;
-  const hide = (v) => (cashier ? null : v);
+  const canSeeProfit = hasPermission(req.user, req.isSuperAdmin, "reports:profit");
+  const hide = (v) => (canSeeProfit ? v : null);
   res.json({
     success: true,
     data: {
-      canSeeProfit: !cashier,
+      canSeeProfit,
       today: { ...todayT, profit: hide(todayProfit.grossProfit), avgBill: todayT.bills ? round2(todayT.revenue / todayT.bills) : 0 },
       yesterday: yesterdayT,
       month: {
@@ -217,10 +218,11 @@ const getSalesReport = asyncHandler(async (req, res) => {
   const settings = await getShopSettings(req.db);
   const tz = offsetString(settings.timezoneOffsetMinutes);
   const { start, end, from, to } = resolveRange(req.query, settings);
+  const canSeeProfit = hasPermission(req.user, req.isSuperAdmin, "reports:profit");
 
   const [totals, profit, payments, daily, hourly, items, collections] = await Promise.all([
     billTotals(req, start, end),
-    profitBetween(req, start, end),
+    canSeeProfit ? profitBetween(req, start, end) : Promise.resolve(null),
     paymentBreakdown(req, start, end),
     sql(
       req,
@@ -258,8 +260,7 @@ const getSalesReport = asyncHandler(async (req, res) => {
         totalDiscount: totals.discount,
         totalDue: totals.due,
         totalReturns: totals.returns,
-        grossProfit: profit.grossProfit,
-        costOfGoods: profit.cost,
+        ...(canSeeProfit ? { grossProfit: profit.grossProfit, costOfGoods: profit.cost } : {}),
         duesCollected: round2(collections),
       },
       payments,
@@ -273,8 +274,9 @@ const getSalesReport = asyncHandler(async (req, res) => {
 const getTopProducts = asyncHandler(async (req, res) => {
   const settings = await getShopSettings(req.db);
   const { start, end } = resolveRange(req.query, settings);
+  const canSeeProfit = hasPermission(req.user, req.isSuperAdmin, "reports:profit");
   const limit = Math.min(200, Math.max(1, int(req.query.limit, 10)));
-  const order = req.query.sort === "qty" ? "totalSold" : req.query.sort === "profit" ? "profit" : "totalRevenue";
+  const order = req.query.sort === "qty" ? "totalSold" : canSeeProfit && req.query.sort === "profit" ? "profit" : "totalRevenue";
   const rows = await sql(
     req,
     `SELECT bi.product_id AS productId, bi.product_name AS productName,
@@ -293,7 +295,7 @@ const getTopProducts = asyncHandler(async (req, res) => {
         productName: r.productName,
         totalSold: round3(r.totalSold),
         totalRevenue: round2(r.totalRevenue),
-        profit: round2(r.profit),
+        ...(canSeeProfit ? { profit: round2(r.profit) } : {}),
         orderCount: Number(r.orderCount),
       })),
     },
@@ -304,6 +306,7 @@ const getTopProducts = asyncHandler(async (req, res) => {
 const getCategorySales = asyncHandler(async (req, res) => {
   const settings = await getShopSettings(req.db);
   const { start, end } = resolveRange(req.query, settings);
+  const canSeeProfit = hasPermission(req.user, req.isSuperAdmin, "reports:profit");
   const rows = await sql(
     req,
     `SELECT COALESCE(p.category,'Uncategorised') AS category, SUM(${NET_QTY}) AS qty, SUM(${NET_AMT}) AS revenue,
@@ -313,7 +316,17 @@ const getCategorySales = asyncHandler(async (req, res) => {
       GROUP BY category ORDER BY revenue DESC`,
     { start, end },
   );
-  res.json({ success: true, data: { categories: rows.map((r) => ({ category: r.category, qty: round3(r.qty), revenue: round2(r.revenue), profit: round2(r.profit) })) } });
+  res.json({
+    success: true,
+    data: {
+      categories: rows.map((r) => ({
+        category: r.category,
+        qty: round3(r.qty),
+        revenue: round2(r.revenue),
+        ...(canSeeProfit ? { profit: round2(r.profit) } : {}),
+      })),
+    },
+  });
 });
 
 // ── GET /api/reports/gst ─────────────────────────────────────────────────────
@@ -509,6 +522,7 @@ const getDayEnd = asyncHandler(async (req, res) => {
 const getStockReport = asyncHandler(async (req, res) => {
   const settings = await getShopSettings(req.db);
   const { start, end } = resolveRange(req.query, settings);
+  const canSeeProfit = hasPermission(req.user, req.isSuperAdmin, "reports:profit");
   const rows = await sql(
     req,
     `SELECT p.id, p.name, p.barcode, p.category, p.unit, p.price, p.cost_price AS costPrice, p.quantity AS currentStock,
@@ -544,14 +558,14 @@ const getStockReport = asyncHandler(async (req, res) => {
       category: r.category,
       unit: r.unit,
       price: round2(r.price),
-      costPrice: round2(r.costPrice),
+      ...(canSeeProfit ? { costPrice: round2(r.costPrice) } : {}),
       openingStock: opening,
       inward,
       soldQty: round3(sold - returned),
       adjustment: adjust,
       closingStock: closing,
       currentStock: round3(r.currentStock),
-      stockValue: round2(Math.max(0, closing) * Number(r.costPrice)),
+      ...(canSeeProfit ? { stockValue: round2(Math.max(0, closing) * Number(r.costPrice)) } : {}),
     });
   }
   res.json({ success: true, data });
@@ -560,6 +574,7 @@ const getStockReport = asyncHandler(async (req, res) => {
 // ── GET /api/reports/expiry?days=30 ──────────────────────────────────────────
 const getExpiryReport = asyncHandler(async (req, res) => {
   const settings = await getShopSettings(req.db);
+  const canSeeProfit = hasPermission(req.user, req.isSuperAdmin, "reports:profit");
   const days = Math.min(365, Math.max(1, int(req.query.days, settings.expiryAlertDays)));
   const off = settings.timezoneOffsetMinutes;
   const today = localDateString(new Date(), off);
@@ -575,7 +590,9 @@ const getExpiryReport = asyncHandler(async (req, res) => {
       days,
       expired: products.filter((p) => p.expiryDate < today),
       expiring: products.filter((p) => p.expiryDate >= today),
-      valueAtRisk: round2(products.reduce((a, p) => a + Math.max(0, Number(p.quantity)) * Number(p.costPrice), 0)),
+      ...(canSeeProfit
+        ? { valueAtRisk: round2(products.reduce((a, p) => a + Math.max(0, Number(p.quantity)) * Number(p.costPrice), 0)) }
+        : {}),
     },
   });
 });

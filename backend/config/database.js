@@ -11,7 +11,7 @@ const fs = require("fs");
 
 const e2eEnvPath = path.resolve(__dirname, "../.env.e2e.local");
 if (process.env.E2E_MODE === "true" && fs.existsSync(e2eEnvPath)) {
-  require("dotenv").config({ path: e2eEnvPath, override: true });
+  require("dotenv").config({ path: e2eEnvPath });
 } else {
   require("dotenv").config();
 }

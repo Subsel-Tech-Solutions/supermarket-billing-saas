@@ -47,7 +47,12 @@ const verifyCsrf = (req, res, next) => {
   }
 
   // If request is authenticated via cookies, verify CSRF token
-  const hasAuthCookie = !!(req.cookies?.accessToken || req.cookies?.refreshToken);
+  const hasAuthCookie = !!(
+    req.cookies?.accessToken ||
+    req.cookies?.refreshToken ||
+    req.cookies?.adminAccessToken ||
+    req.cookies?.adminRefreshToken
+  );
   if (!hasAuthCookie) {
     // If not using cookies (e.g. initial public login/signup without cookie session, or bearer token CLI)
     // we still ensure CSRF cookie is set, but don't block unauthenticated initial requests

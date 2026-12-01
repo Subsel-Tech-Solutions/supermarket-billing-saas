@@ -602,5 +602,79 @@ const createMockRes = () => {
     );
   });
 
+  await check("CSRF middleware enforces token when admin impersonation cookies are present", () => {
+    const reqMissing = {
+      method: "POST",
+      cookies: { adminAccessToken: "admin.cookie.val", "XSRF-TOKEN": "valid-token" },
+      headers: {},
+    };
+    const resMissing = createMockRes();
+    let called = false;
+    verifyCsrf(reqMissing, resMissing, () => {
+      called = true;
+    });
+    assert.strictEqual(called, false);
+    assert.strictEqual(resMissing.getStatus(), 403);
+    assert.strictEqual(resMissing.getBody().code, "CSRF_MISSING");
+
+    const reqValid = {
+      method: "POST",
+      cookies: { adminAccessToken: "admin.cookie.val", "XSRF-TOKEN": "valid-token" },
+      headers: { "x-xsrf-token": "valid-token" },
+    };
+    const resValid = createMockRes();
+    let allowed = false;
+    verifyCsrf(reqValid, resValid, () => {
+      allowed = true;
+    });
+    assert.strictEqual(allowed, true);
+  });
+
+  await check("logout revokes user tokens and increments tokenVersion even when only accessToken is present", async () => {
+    const { RefreshToken, User } = require("../models/master");
+    const origRefreshUpdate = RefreshToken.update;
+    const origUserIncrement = User.increment;
+    const incrementedUsers = [];
+    let revokedWhere = null;
+
+    RefreshToken.update = async (vals, { where }) => {
+      revokedWhere = where;
+      return [1];
+    };
+    User.increment = async (field, { where }) => {
+      incrementedUsers.push({ field, id: where.id });
+      return [1];
+    };
+
+    try {
+      const { logout } = require("../controllers/authController");
+      const accessToken = signAccessToken({ id: 55, shopId: 1, tokenVersion: 0 });
+      const req = { cookies: { accessToken }, headers: {} };
+      const res = createMockRes();
+      await logout(req, res);
+      assert.strictEqual(res.getStatus(), 200);
+      assert.deepStrictEqual(revokedWhere, { userId: 55 });
+      assert.deepStrictEqual(incrementedUsers, [{ field: "tokenVersion", id: 55 }]);
+      assert(res.getCleared().some((c) => c.name === "accessToken"));
+    } finally {
+      RefreshToken.update = origRefreshUpdate;
+      User.increment = origUserIncrement;
+    }
+  });
+
+  await check("changePassword rejects passwords exceeding 128 characters", async () => {
+    const { changePassword } = require("../controllers/authController");
+    let caught = null;
+    await changePassword(
+      { user: { id: 1 }, body: { currentPassword: "oldpass", newPassword: "x".repeat(129) } },
+      createMockRes(),
+      (err) => {
+        caught = err;
+      },
+    );
+    assert.strictEqual(caught?.statusCode, 400);
+    assert.match(caught?.message || "", /128/);
+  });
+
   console.log(`\nAll ${passed} Auth Security tests passed successfully! ✔`);
 })();

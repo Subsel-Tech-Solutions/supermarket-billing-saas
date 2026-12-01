@@ -93,6 +93,9 @@ const runValidator = (corsOptions, origin) =>
 
     const res2 = await runValidator(opts, "http://127.0.0.1:3000");
     assert.strictEqual(res2.allowed, true);
+
+    const res3 = await runValidator(opts, "https://evil-attacker.com");
+    assert.strictEqual(res3.allowed, false, "Empty CORS_ORIGIN in dev must still reject non-localhost external origins");
   });
 
   console.log(`\nAll ${passed} CORS security checks passed.\n`);

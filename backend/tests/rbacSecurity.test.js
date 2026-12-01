@@ -24,6 +24,34 @@ require.cache[authPath].exports = {
     req.user = { id: 1, role: req.headers["x-test-role"] || "cashier", username: "test" };
     req.isSuperAdmin = false;
     req.shopId = 101;
+    req.tenant = {
+      sequelize: {
+        query: async (sql) => {
+          if (sql.includes("AS currentStock")) {
+            return [{ id: 1, name: "Rice", barcode: "123", category: "Staples", unit: "pcs", price: 100, costPrice: 80, currentStock: 5, soldQty: 2, returnedQty: 0, inwardQty: 7, afterQty: 0, adjustQty: 0 }];
+          }
+          if (sql.includes("bi.product_id AS productId")) {
+            return [{ productId: 1, productName: "Rice", totalSold: 2, totalRevenue: 200, profit: 40, orderCount: 1 }];
+          }
+          if (sql.includes("AS category")) {
+            return [{ category: "Staples", qty: 2, revenue: 200, profit: 40 }];
+          }
+          if (sql.includes("AS cost")) {
+            return [{ revenue: 200, tax: 10, cost: 150 }];
+          }
+          if (sql.includes("COALESCE(SUM((CASE WHEN bi.quantity > 0 THEN bi.tax_amount")) {
+            return [{ tax: 10 }];
+          }
+          if (sql.includes("AS bills")) {
+            return [{ bills: 1, revenue: 200, discount: 0, due: 0, returns: 0 }];
+          }
+          if (sql.includes("GROUP BY date")) return [];
+          if (sql.includes("GROUP BY hour")) return [];
+          if (sql.includes("AS qty")) return [{ qty: 2 }];
+          return [];
+        },
+      },
+    };
     req.db = {
       Setting: {
         findByPk: async () => ({
@@ -34,8 +62,14 @@ require.cache[authPath].exports = {
             trackExpiry: true,
             paymentMethods: ["cash", "upi"],
             cashierCanCancel: false,
+            timezoneOffsetMinutes: 330,
           },
         }),
+      },
+      Bill: { findAll: async () => [] },
+      CustomerPayment: { sum: async () => 0 },
+      Product: {
+        findAll: async () => [{ id: 1, name: "Yogurt", quantity: 5, costPrice: 40, expiryDate: "2026-12-02" }],
       },
     };
     next();
@@ -160,6 +194,42 @@ const check = async (name, fn) => {
         User.findOne = originalFindOne;
       }
       assert.strictEqual(error?.statusCode, 400);
+    });
+
+    await check("manager cannot see profit or cost metrics in sales, top-products, categories, stock, or expiry reports", async () => {
+      const salesMgr = await request(server, "/api/reports/sales", "manager");
+      assert.strictEqual(salesMgr.status, 200);
+      assert.strictEqual(salesMgr.body.data.summary.grossProfit, undefined);
+      assert.strictEqual(salesMgr.body.data.summary.costOfGoods, undefined);
+
+      const salesOwner = await request(server, "/api/reports/sales", "owner");
+      assert.strictEqual(salesOwner.status, 200);
+      assert.strictEqual(salesOwner.body.data.summary.grossProfit, 40);
+      assert.strictEqual(salesOwner.body.data.summary.costOfGoods, 150);
+
+      const topMgr = await request(server, "/api/reports/top-products?sort=profit", "manager");
+      assert.strictEqual(topMgr.status, 200);
+      assert.strictEqual(topMgr.body.data.topProducts[0].profit, undefined);
+
+      const topOwner = await request(server, "/api/reports/top-products?sort=profit", "owner");
+      assert.strictEqual(topOwner.body.data.topProducts[0].profit, 40);
+
+      const catMgr = await request(server, "/api/reports/categories", "manager");
+      assert.strictEqual(catMgr.status, 200);
+      assert.strictEqual(catMgr.body.data.categories[0].profit, undefined);
+
+      const stockMgr = await request(server, "/api/reports/stock", "manager");
+      assert.strictEqual(stockMgr.status, 200);
+      assert.strictEqual(stockMgr.body.data[0].costPrice, undefined);
+      assert.strictEqual(stockMgr.body.data[0].stockValue, undefined);
+
+      const stockOwner = await request(server, "/api/reports/stock", "owner");
+      assert.strictEqual(stockOwner.body.data[0].costPrice, 80);
+      assert.strictEqual(stockOwner.body.data[0].stockValue, 400);
+
+      const expiryMgr = await request(server, "/api/reports/expiry", "manager");
+      assert.strictEqual(expiryMgr.status, 200);
+      assert.strictEqual(expiryMgr.body.data.valueAtRisk, undefined);
     });
 
     await check("return-to-admin rejects revoked admin access and refresh sessions", async () => {

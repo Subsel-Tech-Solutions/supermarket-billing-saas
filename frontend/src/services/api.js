@@ -229,6 +229,7 @@ const INVOICE_LOADING_HTML = `<!DOCTYPE html><html><head><meta charset="utf-8"><
 export const openInvoice = async (billId, format) => {
   const win = window.open("", "_blank");
   if (win) {
+    win.opener = null;
     win.document.write(INVOICE_LOADING_HTML);
     win.document.close();
   }
@@ -236,7 +237,7 @@ export const openInvoice = async (billId, format) => {
     const res = await api.get(`/bills/${billId}/invoice`, { params: format ? { format } : {}, responseType: "blob" });
     const url = URL.createObjectURL(new Blob([res.data], { type: "application/pdf" }));
     if (win) win.location.href = url;
-    else window.open(url, "_blank");
+    else window.open(url, "_blank", "noopener,noreferrer");
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   } catch (err) {
     if (win) win.close();

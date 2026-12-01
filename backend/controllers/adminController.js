@@ -1,4 +1,5 @@
 // controllers/adminController.js — PLATFORM super-admin: manage every business
+const crypto = require("crypto");
 const { Op } = require("sequelize");
 const jwt = require("jsonwebtoken");
 const { Shop, User, PlatformSetting, RefreshToken } = require("../models/master");
@@ -8,7 +9,7 @@ const { asyncHandler, HttpError, str, int, num, bool, round2 } = require("../uti
 const { getPlatformSettings, clearPlatformCache } = require("../utils/settings");
 const { mergePlatform, SIGNUP_POLICY_VERSION } = require("../utils/defaults");
 const { createShopWithOwner } = require("../utils/shopService");
-const { setAuthCookies, hashToken } = require("../middleware/auth");
+const { setAuthCookies, signAccessToken, signRefreshToken, hashToken, REFRESH_COOKIE_MAX_AGE } = require("../middleware/auth");
 const { shopPayload } = require("../utils/shopPayload");
 
 // Per-shop numbers come from each shop's own database → cache briefly
@@ -313,6 +314,7 @@ const resetPassword = asyncHandler(async (req, res) => {
   if (!shop) throw new HttpError(404, "Shop not found");
   const newPassword = String(req.body?.newPassword || "");
   if (newPassword.length < 6) throw new HttpError(400, "Password must be at least 6 characters");
+  if (newPassword.length > 128) throw new HttpError(400, "Password must not exceed 128 characters");
   const where = req.body?.userId ? { id: req.body.userId, shopId: shop.id } : { shopId: shop.id, role: "owner" };
   const user = await User.findOne({ where, order: [["id", "ASC"]] });
   if (!user) throw new HttpError(404, "User not found");
@@ -336,24 +338,36 @@ const loginAs = asyncHandler(async (req, res) => {
   );
 
   const isProd = process.env.NODE_ENV === "production";
-  if (req.cookies?.accessToken) {
-    res.cookie("adminAccessToken", req.cookies.accessToken, {
-      httpOnly: true,
-      secure: isProd,
-      sameSite: isProd ? "none" : "lax",
-      path: "/",
-      maxAge: 7 * 24 * 60 * 60 * 1000,
+  const adminToken = req.cookies?.accessToken || signAccessToken(req.user);
+  res.cookie("adminAccessToken", adminToken, {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: isProd ? "none" : "lax",
+    path: "/",
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+  });
+
+  // Browsers scope refreshToken to /api/auth so POST /api/admin/shops/:id/login-as rarely receives it;
+  // mint a dedicated RefreshToken record for the admin session when missing so returnToAdmin works end-to-end.
+  let adminRefresh = req.cookies?.refreshToken;
+  if (!adminRefresh) {
+    const family = crypto.randomUUID();
+    adminRefresh = signRefreshToken(req.user, family);
+    await RefreshToken.create({
+      userId: req.user.id,
+      tokenHash: hashToken(adminRefresh),
+      family,
+      isRevoked: false,
+      expiresAt: new Date(Date.now() + REFRESH_COOKIE_MAX_AGE),
     });
   }
-  if (req.cookies?.refreshToken) {
-    res.cookie("adminRefreshToken", req.cookies.refreshToken, {
-      httpOnly: true,
-      secure: isProd,
-      sameSite: isProd ? "none" : "lax",
-      path: "/api/auth",
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
-  }
+  res.cookie("adminRefreshToken", adminRefresh, {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: isProd ? "none" : "lax",
+    path: "/api",
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+  });
 
   await setAuthCookies(res, owner);
 
@@ -424,7 +438,7 @@ const returnToAdmin = asyncHandler(async (req, res) => {
     });
   }
   res.clearCookie("adminAccessToken", { httpOnly: true, secure: isProd, sameSite: isProd ? "none" : "lax", path: "/" });
-  res.clearCookie("adminRefreshToken", { httpOnly: true, secure: isProd, sameSite: isProd ? "none" : "lax", path: "/api/auth" });
+  res.clearCookie("adminRefreshToken", { httpOnly: true, secure: isProd, sameSite: isProd ? "none" : "lax", path: "/api" });
 
   const platform = await getPlatformSettings();
   res.json({

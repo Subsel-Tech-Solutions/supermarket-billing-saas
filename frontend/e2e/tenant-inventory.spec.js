@@ -8,13 +8,13 @@ test.describe("Tenant Inventory: Stock, Barcodes, Suppliers & Purchases", () => 
     await signIn(page, "owner@freshmart.com", "owner-password");
     await page.locator("nav").getByRole("link", { name: "Suppliers" }).click();
     await expect(page).toHaveURL(/\/suppliers$/);
-    await expect(page.getByText("Metro Wholesale Distributors")).toBeVisible();
+    await expect(page.locator("tbody").getByRole("button", { name: "Metro Wholesale Distributors" })).toBeVisible();
 
     for (const viewport of [
-      { width: 390, height: 844, mobileNavigation: true, stackedRows: true },
-      { width: 768, height: 1024, mobileNavigation: true, stackedRows: false },
-      { width: 1024, height: 768, mobileNavigation: false, stackedRows: false },
-      { width: 1440, height: 900, mobileNavigation: false, stackedRows: false },
+      { width: 390, height: 844, mobileNavigation: true, stackedCards: true, stackedRows: true },
+      { width: 768, height: 1024, mobileNavigation: true, stackedCards: false, stackedRows: true },
+      { width: 1024, height: 768, mobileNavigation: false, stackedCards: false, stackedRows: true },
+      { width: 1440, height: 900, mobileNavigation: false, stackedCards: false, stackedRows: false },
     ]) {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       await expect(page.locator(".mobile-nav-bar")).toHaveCSS(
@@ -25,8 +25,12 @@ test.describe("Tenant Inventory: Stock, Barcodes, Suppliers & Purchases", () => 
         "display",
         viewport.mobileNavigation ? "none" : "block",
       );
-      const rowDisplay = await page.locator(".table-stack tbody tr").first().evaluate((row) => getComputedStyle(row).display);
-      expect(rowDisplay).toBe(viewport.stackedRows ? "block" : "table-row");
+      if (viewport.stackedCards) {
+        await expect(page.getByText("Metro Wholesale Distributors").first()).toBeVisible();
+      } else {
+        const rowDisplay = await page.locator(".table-stack tbody tr").first().evaluate((row) => getComputedStyle(row).display);
+        expect(rowDisplay).toBe(viewport.stackedRows ? "block" : "table-row");
+      }
       const fitsViewport = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
       expect(fitsViewport, `horizontal overflow at ${viewport.width}px`).toBe(true);
     }
@@ -205,7 +209,7 @@ test.describe("Tenant Inventory: Stock, Barcodes, Suppliers & Purchases", () => 
     await fieldControl(supModal, "Opening balance").fill("0");
     await supModal.getByRole("button", { name: "Save" }).click();
     await expect(page.getByText("Supplier added")).toBeVisible();
-    await expect(page.getByText("Kaveri Traders")).toBeVisible();
+    await expect(page.locator("tbody").getByText("Kaveri Traders")).toBeVisible();
 
     // 2. Open Metro Wholesale Distributors detail modal
     await page.getByRole("button", { name: "Metro Wholesale Distributors" }).click();

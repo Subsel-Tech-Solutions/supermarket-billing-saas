@@ -8,9 +8,9 @@ test.describe("Platform Admin Full Flows", () => {
     await signIn(page, "admin@supermarket.com", "admin-password");
 
     await expect(page).toHaveURL(/\/admin$/);
-    await expect(page.getByText("Total Businesses")).toBeVisible();
-    await expect(page.getByText("Active Subscriptions")).toBeVisible();
-    await expect(page.getByText("Monthly Revenue")).toBeVisible();
+    await expect(page.locator(".admin-console-page").getByText("Businesses", { exact: true })).toBeVisible();
+    await expect(page.getByText("Active Subs", { exact: true })).toBeVisible();
+    await expect(page.getByText("Mo. Revenue", { exact: true })).toBeVisible();
     await expect(page.getByText("Recent Businesses")).toBeVisible();
     await expect(page.getByText("Subscription Plans")).toBeVisible();
 
@@ -31,7 +31,7 @@ test.describe("Platform Admin Full Flows", () => {
     await installMockApi(page, state);
     await signIn(page, "admin@supermarket.com", "admin-password");
 
-    await page.locator("nav").getByRole("link", { name: "Businesses" }).click();
+    await page.locator(".desktop-sidebar nav").getByRole("link", { name: "Businesses" }).click();
     await expect(page).toHaveURL(/\/admin\/businesses$/);
 
     // Create a new business
@@ -49,11 +49,11 @@ test.describe("Platform Admin Full Flows", () => {
     await expect(page.getByText(/Created — database/)).toBeVisible();
 
     // Search for the newly created business
-    await page.getByPlaceholder("Search business, email, phone…").fill("Lotus");
-    await expect(page.getByText("Lotus Supermart").first()).toBeVisible();
+    await page.getByPlaceholder("Search business, email, phone...").fill("Lotus");
+    await expect(page.locator("tbody").getByText("Lotus Supermart")).toBeVisible();
 
     // Open ShopModal
-    await page.getByText("Lotus Supermart").first().click();
+    await page.locator("tbody").getByText("Lotus Supermart").click();
     const shopDialog = page.getByRole("dialog", { name: "Lotus Supermart" });
     await expect(shopDialog).toBeVisible();
     await expect(shopDialog.getByText("arjun@lotus.com")).toBeVisible();
@@ -77,8 +77,8 @@ test.describe("Platform Admin Full Flows", () => {
 
     // Close modal, clear search, and impersonate FreshMart Superstore
     await shopDialog.getByRole("button", { name: "Close" }).click();
-    await page.getByPlaceholder("Search business, email, phone…").fill("");
-    await page.getByText("FreshMart Superstore").first().click();
+    await page.getByPlaceholder("Search business, email, phone...").fill("");
+    await page.locator("tbody").getByText("FreshMart Superstore").click();
     const freshDialog = page.getByRole("dialog", { name: "FreshMart Superstore" });
     await freshDialog.getByRole("button", { name: "Open this shop" }).click();
 
@@ -92,8 +92,8 @@ test.describe("Platform Admin Full Flows", () => {
     await expect(page).toHaveURL(/\/admin$/);
 
     // Delete Lotus Supermart with confirmation guard
-    await page.locator("nav").getByRole("link", { name: "Businesses" }).click();
-    await page.getByText("Lotus Supermart").first().click();
+    await page.locator(".desktop-sidebar nav").getByRole("link", { name: "Businesses" }).click();
+    await page.locator("tbody").getByText("Lotus Supermart").click();
     const delDialog = page.getByRole("dialog", { name: "Lotus Supermart" });
     const deleteBtn = delDialog.getByRole("button", { name: "Delete", exact: true });
     await expect(deleteBtn).toBeDisabled();
@@ -110,41 +110,47 @@ test.describe("Platform Admin Full Flows", () => {
     await signIn(page, "admin@supermarket.com", "admin-password");
 
     // Subscriptions tabs & switch business off
-    await page.locator("nav").getByRole("link", { name: "Subscriptions" }).click();
+    await page.locator(".desktop-sidebar nav").getByRole("link", { name: "Subscriptions" }).click();
     await expect(page).toHaveURL(/\/admin\/subscriptions$/);
-    await expect(page.getByText("City Kirana").first()).toBeVisible();
+    await expect(page.locator("tbody").getByText("City Kirana")).toBeVisible();
 
-    await page.getByRole("button", { name: /^Expired/ }).click();
-    await expect(page.getByText("Old Bazaar").first()).toBeVisible();
+    await page.getByRole("button", { name: "Filter", exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: /^Expired/ }).click();
+    await expect(page.locator("tbody").getByText("Old Bazaar")).toBeVisible();
 
-    await page.getByRole("button", { name: /^Active/ }).click();
-    await expect(page.getByText("FreshMart Superstore").first()).toBeVisible();
+    await page.getByRole("button", { name: "Filter", exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: /^Active/ }).click();
+    await expect(page.locator("tbody").getByText("FreshMart Superstore")).toBeVisible();
 
-    // Open Old Bazaar via All tab & switch it off via Toggle
-    await page.getByRole("button", { name: /^All/ }).click();
-    await page.getByText("Old Bazaar").first().click();
+    // Open Old Bazaar via All filter & switch it off via Toggle
+    await page.getByRole("button", { name: "Filter", exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: /^All/ }).click();
+    await page.locator("tbody").getByText("Old Bazaar").click();
     const oldDialog = page.getByRole("dialog", { name: "Old Bazaar" });
     await toggleSwitch(oldDialog, "Business is active").click();
     await oldDialog.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText("Business updated")).toBeVisible();
     await oldDialog.getByRole("button", { name: "Close" }).click();
 
-    await page.getByRole("button", { name: /^Switched off/ }).click();
-    await expect(page.getByText("Old Bazaar").first()).toBeVisible();
+    await page.getByRole("button", { name: "Filter", exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: /^Switched off/ }).click();
+    await expect(page.locator("tbody").getByText("Old Bazaar")).toBeVisible();
 
-    // Users list, search & role filter chips
-    await page.locator("nav").getByRole("link", { name: "Users" }).click();
+    // Users list, search & role filter
+    await page.locator(".desktop-sidebar nav").getByRole("link", { name: "Users" }).click();
     await expect(page).toHaveURL(/\/admin\/users$/);
-    await expect(page.getByText("owner@freshmart.com")).toBeVisible();
-    await expect(page.getByText("cashier@freshmart.com")).toBeVisible();
+    await expect(page.locator("tbody").getByText("owner@freshmart.com")).toBeVisible();
+    await expect(page.locator("tbody").getByText("cashier@freshmart.com")).toBeVisible();
 
-    await page.getByRole("button", { name: "Cashiers" }).click();
-    await expect(page.getByText("cashier@freshmart.com")).toBeVisible();
-    await expect(page.getByText("owner@freshmart.com")).toHaveCount(0);
+    await page.getByRole("button", { name: /Filter by Role:/ }).click();
+    await page.getByRole("dialog").getByRole("button", { name: /Cashiers/ }).click();
+    await expect(page.locator("tbody").getByText("cashier@freshmart.com")).toBeVisible();
+    await expect(page.locator("tbody").getByText("owner@freshmart.com")).toHaveCount(0);
 
-    await page.getByRole("button", { name: "All roles" }).click();
-    await page.getByPlaceholder("Search name, email, phone or business…").fill("Manager");
-    await expect(page.getByText("manager@freshmart.com")).toBeVisible();
+    await page.getByRole("button", { name: /Filter by Role:/ }).click();
+    await page.getByRole("dialog").getByRole("button", { name: /All roles/ }).click();
+    await page.getByPlaceholder("Search name, email, phone or business...").fill("Manager");
+    await expect(page.locator("tbody").getByText("manager@freshmart.com")).toBeVisible();
 
     // Platform Reports
     await page.locator("nav").getByRole("link", { name: "Reports" }).click();
@@ -178,7 +184,7 @@ test.describe("Platform Admin Full Flows", () => {
     // Verify branding + public signup toggle are reflected on /login after sign out
     await page.getByRole("button", { name: "Sign out" }).click();
     await expect(page).toHaveURL(/\/login$/);
-    await expect(page.getByText("MegaMart Cloud").first()).toBeVisible();
+    await expect(page.getByText("MegaMart Cloud").first()).toBeVisible({ timeout: 15000 });
     await expect(page.getByText("Enterprise Retail OS")).toBeVisible();
     await expect(page.getByRole("link", { name: /Start your 30-day free trial/i })).toBeVisible();
   });

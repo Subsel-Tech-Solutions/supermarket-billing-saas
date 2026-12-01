@@ -20,6 +20,7 @@ const createStaff = asyncHandler(async (req, res) => {
   const role = ROLES.includes(b.role) ? b.role : "cashier";
   if (!username || !email || !b.password) throw new HttpError(400, "Name, email and password are required");
   if (String(b.password).length < 6) throw new HttpError(400, "Password must be at least 6 characters");
+  if (String(b.password).length > 128) throw new HttpError(400, "Password must not exceed 128 characters");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpError(400, "Enter a valid email");
   if (await User.findOne({ where: { email } })) throw new HttpError(409, "This email is already used by another account");
 
@@ -104,6 +105,7 @@ const updateStaff = asyncHandler(async (req, res) => {
   }
   if (b.password) {
     if (String(b.password).length < 6) throw new HttpError(400, "Password must be at least 6 characters");
+    if (String(b.password).length > 128) throw new HttpError(400, "Password must not exceed 128 characters");
     user.password = String(b.password);
     securityChanged = true;
   }

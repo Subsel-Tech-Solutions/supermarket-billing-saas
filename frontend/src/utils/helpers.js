@@ -97,10 +97,23 @@ export const debounce = (fn, ms = 300) => {
 export const escapeHtml = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-export const downloadCSV = (filename, rows) => {
-  const csv = rows
-    .map((r) => r.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(","))
+export const sanitizeCsvCell = (value) => {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "number") return Number.isFinite(value) ? String(value) : "";
+  const s = String(value);
+  if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) {
+    return `'${s}`;
+  }
+  return s;
+};
+
+export const formatCsvRows = (rows) =>
+  rows
+    .map((r) => r.map((v) => `"${sanitizeCsvCell(v).replace(/"/g, '""')}"`).join(","))
     .join("\n");
+
+export const downloadCSV = (filename, rows) => {
+  const csv = formatCsvRows(rows);
   const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);

@@ -58,13 +58,14 @@ const clientKey = (req) => {
   return ip.replace(/^::ffff:/, "");
 };
 
-const rateLimit = ({ windowMs = 60000, max = 60, message = "Too many requests, please slow down.", keyFn } = {}) => (
+const rateLimit = ({ windowMs = 60000, max = 60, message = "Too many requests, please slow down.", keyFn, name } = {}) => (
   req,
   res,
   next,
 ) => {
   if (process.env.DISABLE_RATE_LIMIT === "true") return next();
-  const key = `${req.baseUrl}${req.path}:${keyFn ? keyFn(req) : clientKey(req)}`;
+  const scope = name ? `${name}:` : "";
+  const key = `${scope}${req.baseUrl}${req.path}:${keyFn ? keyFn(req) : clientKey(req)}`;
   const now = Date.now();
   const bucketKey = createHash("sha256").update(key).digest("hex");
   return sequelize
@@ -103,6 +104,7 @@ const rateLimit = ({ windowMs = 60000, max = 60, message = "Too many requests, p
 // Password guessing: counted per IP *and* per email so one attacker cannot spread
 // attempts over many accounts, and cannot lock a victim out by using their email.
 const loginLimiter = rateLimit({
+  name: "login",
   windowMs: 15 * 60 * 1000,
   max: parseInt(process.env.LOGIN_RATE_LIMIT || "20", 10),
   message: "Too many login attempts. Please wait a few minutes and try again.",
@@ -110,12 +112,14 @@ const loginLimiter = rateLimit({
 });
 
 const signupLimiter = rateLimit({
+  name: "signup",
   windowMs: 60 * 60 * 1000,
   max: parseInt(process.env.SIGNUP_RATE_LIMIT || "10", 10),
   message: "Too many sign-ups from this network. Please try again later.",
 });
 
 const passwordResetLimiter = rateLimit({
+  name: "password-reset",
   windowMs: 60 * 60 * 1000,
   max: parseInt(process.env.PASSWORD_RESET_RATE_LIMIT || "5", 10),
   message: "Too many password reset requests. Please try again later.",
@@ -124,6 +128,7 @@ const passwordResetLimiter = rateLimit({
 
 // Generous ceiling for the authenticated API — a busy till does many requests a minute.
 const apiLimiter = rateLimit({
+  name: "api",
   windowMs: 60 * 1000,
   max: parseInt(process.env.API_RATE_LIMIT || "600", 10),
 });

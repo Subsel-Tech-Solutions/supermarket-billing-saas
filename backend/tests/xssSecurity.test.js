@@ -9,7 +9,11 @@ const escapeHtml = (s) =>
 
 const cleanSvg = (html) => {
   if (!html || typeof html !== "string") return "";
-  return html.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, "").replace(/\s+on\w+\s*=\s*(['"]).*?\1/gi, "");
+  return html
+    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, "")
+    .replace(/<foreignObject\b[\s\S]*?<\/foreignObject>/gi, "")
+    .replace(/\s+on\w+\s*=\s*(?:(['"]).*?\1|[^\s>]+)/gi, "")
+    .replace(/(href|xlink:href)\s*=\s*(['"])\s*javascript:[\s\S]*?\2/gi, "");
 };
 
 console.log("Starting Barcode Label XSS & Input Sanitization Test Suite...\n");
@@ -169,11 +173,14 @@ test("Stock labelCard escapes both name and barcode attribute", () => {
   assert.strictEqual(rendered.includes('&quot; onfocus='), true);
 });
 
-test("cleanSvg removes any injected script tags or event handlers from SVG outerHTML", () => {
-  const dirtySvg = '<svg width="100"><script>alert(1)</script><rect onload="alert(2)" width="10" height="10"/></svg>';
+test("cleanSvg removes any injected script tags, foreignObject, javascript: URIs, or quoted/unquoted event handlers from SVG outerHTML", () => {
+  const dirtySvg = '<svg width="100"><script>alert(1)</script><foreignObject><b>hi</b></foreignObject><a href="javascript:alert(3)"><rect onload="alert(2)" onmouseover=alert(4) width="10" height="10"/></a></svg>';
   const cleaned = cleanSvg(dirtySvg);
   assert.strictEqual(cleaned.includes("<script>"), false);
+  assert.strictEqual(cleaned.includes("<foreignObject>"), false);
+  assert.strictEqual(cleaned.includes("javascript:"), false);
   assert.strictEqual(cleaned.includes("onload="), false);
+  assert.strictEqual(cleaned.includes("onmouseover="), false);
   assert.strictEqual(cleaned.startsWith("<svg"), true);
 });
 

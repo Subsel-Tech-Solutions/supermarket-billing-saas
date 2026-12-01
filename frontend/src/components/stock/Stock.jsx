@@ -1,8 +1,10 @@
 // src/components/stock/Stock.jsx
 import React, { useState, useEffect, useCallback } from "react";
 import ReactDOM from "react-dom";
+import JsBarcode from "jsbarcode";
 import { productAPI, reportAPI } from "../../services/api";
 import { formatCurrency, formatQty, formatDateTime, getErrorMessage, debounce, num, getStockBadge, numericOnly, blockNonNumericKeys, escapeHtml } from "../../utils/helpers";
+import { printHtml } from "../../utils/receipt";
 import { useSettings } from "../../context/SettingsContext";
 import { useAuth } from "../../context/AuthContext";
 import {
@@ -1002,6 +1004,7 @@ export default function Stock() {
       doc.setFontSize(10);
       doc.text(`Period : ${from} to ${to}`, 14, 36);
 
+      const showStockValue = report.some((p) => p.stockValue !== undefined && p.stockValue !== null);
       autoTable(doc, {
         startY: 44,
         head: [
@@ -1015,7 +1018,7 @@ export default function Stock() {
             "Adjust",
             "Closing",
             "Price",
-            "Stock value",
+            ...(showStockValue ? ["Stock value"] : []),
           ],
         ],
         body: report.map((p) => [
@@ -1028,7 +1031,7 @@ export default function Stock() {
           p.adjustment,
           p.closingStock,
           `Rs. ${Number(p.price).toFixed(2)}`,
-          `Rs. ${Number(p.stockValue).toFixed(2)}`,
+          ...(showStockValue ? [`Rs. ${Number(p.stockValue).toFixed(2)}`] : []),
         ]),
         styles: {
           fontSize: 8,
@@ -1066,10 +1069,31 @@ export default function Stock() {
       return;
     }
 
+    const renderBarcodeSvg = (val) => {
+      try {
+        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        svg.setAttribute("class", "barcode-svg");
+        JsBarcode(svg, String(val || ""), {
+          format: "CODE128",
+          width: 1.2,
+          height: 36,
+          displayValue: true,
+          fontSize: 9,
+          textMargin: 2,
+          margin: 2,
+        });
+        return svg.outerHTML
+          .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, "")
+          .replace(/\s+on\w+\s*=\s*(?:(['"]).*?\1|[^\s>]+)/gi, "");
+      } catch {
+        return "";
+      }
+    };
+
     const labelCard = (name, barcode, mrp, price) => `
       <div class="label-card">
         <div class="product-name">${escapeHtml(name || "")}</div>
-        <svg data-barcode="${escapeHtml(barcode || name || "")}" class="barcode-svg"></svg>
+        <div class="barcode-area">${renderBarcodeSvg(barcode || name || "")}</div>
         <div class="price-row">
           ${mrp && parseFloat(mrp) > 0 ? `<span style="font-weight:800;font-size:13px;color:#888;">MRP <span class="mrp">&#8377;${parseFloat(mrp).toFixed(0)}</span></span>` : `<span></span>`}
           <span class="price">&#8377;${parseFloat(price).toFixed(0)}</span>
@@ -1084,16 +1108,14 @@ export default function Stock() {
       )
       .join("");
 
-    const win = window.open("", "_blank");
-    win.document.write(`<!DOCTYPE html><html><head><title>Labels</title>
-      <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js"></script>
+    const ok = printHtml(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Labels</title>
       <style>
         *{margin:0;padding:0;box-sizing:border-box;}
         body{font-family:Helvetica,Arial,sans-serif;background:#fff;}
         .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:4mm;padding:8mm;}
         .label-card{border:1px solid #ccc;border-radius:4px;padding:6px 8px;display:flex;flex-direction:column;align-items:stretch;gap:2px;break-inside:avoid;width:100%;box-sizing:border-box;}
         .product-name{font-size:9px;font-weight:600;text-align:center;word-break:break-word;}
-        .barcode-svg{width:100%;height:auto;max-height:45px;}
+        .barcode-area svg{width:100%;height:auto;max-height:45px;}
         .price-row{display:flex;justify-content:space-between;align-items:center;width:100%;}
         .mrp{font-weight:800;font-size:13px;color:#888;position:relative;display:inline-block;}
         .mrp::after{content:"";position:absolute;top:50%;left:-5%;width:110%;border-top:1.5px solid #000;transform:rotate(-20deg);transform-origin:center;}
@@ -1102,16 +1124,8 @@ export default function Stock() {
       </style>
     </head><body>
       <div class="grid">${allLabels}</div>
-      <script>
-        window.onload = function() {
-          document.querySelectorAll('.barcode-svg').forEach(function(el) {
-            try { JsBarcode(el, el.getAttribute('data-barcode'), {format:"CODE128",width:1.2,height:36,displayValue:true,fontSize:9,textMargin:2,margin:2}); } catch(e){}
-          });
-          setTimeout(function(){ window.print(); }, 600);
-        };
-      </script>
     </body></html>`);
-    win.document.close();
+    if (!ok) toast.error("Could not open the print dialog");
   };
 
   return (

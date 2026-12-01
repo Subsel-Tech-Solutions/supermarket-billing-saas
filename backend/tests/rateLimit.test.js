@@ -72,6 +72,12 @@ const callLimiter = (limiter) =>
 
     const otherIdentity = rateLimit({ windowMs: 60000, max: 1, keyFn: () => "another-identity" });
     assert.strictEqual((await callLimiter(otherIdentity)).statusCode, 200);
+
+    // Scoped limiters on the same path (e.g. apiLimiter mounted on /api + signupLimiter on /validate-invite) must not share a bucket
+    const namedA = rateLimit({ name: "api", windowMs: 60000, max: 2 });
+    const namedB = rateLimit({ name: "signup", windowMs: 3600000, max: 2 });
+    assert.strictEqual((await callLimiter(namedA)).headers["X-RateLimit-Remaining"], 1);
+    assert.strictEqual((await callLimiter(namedB)).headers["X-RateLimit-Remaining"], 1);
     console.log("Shared rate-limit counter tests passed.");
   } finally {
     sequelize.query = originalQuery;

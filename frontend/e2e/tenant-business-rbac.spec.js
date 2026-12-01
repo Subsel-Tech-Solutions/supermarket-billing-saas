@@ -59,6 +59,7 @@ test.describe("Tenant Expenses, Staff, Reports, Settings, Banners & RBAC", () =>
 
     // Sign out & sign in as newly created cashier
     await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/\/login$/);
     await signIn(page, "deepak@freshmart.com", "deepak123");
     await expect(page).toHaveURL(/\/billing$/);
   });
@@ -161,7 +162,7 @@ test.describe("Tenant Expenses, Staff, Reports, Settings, Banners & RBAC", () =>
     await expect(page.getByRole("tab", { name: "Business" })).toHaveCount(0);
     await expect(page.getByRole("tab", { name: "My Account" })).toBeVisible();
 
-    // 4. Cashier RBAC: lands on /billing, blocked from back-office routes, profit hidden on dashboard
+    // 4. Cashier RBAC: lands on /billing, blocked from back-office routes & Dashboard
     const stateCashier = createMockState();
     stateCashier.shopDbs[1].settings.cashierCanDiscount = false;
     stateCashier.shopDbs[1].settings.cashierCanCancel = false;
@@ -169,9 +170,12 @@ test.describe("Tenant Expenses, Staff, Reports, Settings, Banners & RBAC", () =>
     await signIn(page, "cashier@freshmart.com", "cashier-password");
 
     await expect(page).toHaveURL(/\/billing$/);
+    await expect(page.locator("nav").getByRole("link", { name: "Dashboard" })).toHaveCount(0);
     await expect(page.locator("nav").getByRole("link", { name: "Stock" })).toHaveCount(0);
     await expect(page.locator("nav").getByRole("link", { name: "Staff" })).toHaveCount(0);
 
+    await page.goto("/dashboard");
+    await expect(page).toHaveURL(/\/billing$/);
     await page.goto("/stock");
     await expect(page).toHaveURL(/\/billing$/);
     await page.goto("/purchases");
@@ -179,13 +183,9 @@ test.describe("Tenant Expenses, Staff, Reports, Settings, Banners & RBAC", () =>
     await page.goto("/reports");
     await expect(page).toHaveURL(/\/billing$/);
 
-    await page.locator("nav").getByRole("link", { name: "Dashboard" }).click();
-    await expect(page.getByText("Today's sales")).toBeVisible();
-    await expect(page.getByText("Net profit")).toHaveCount(0);
-
     // Cashier cannot cancel or return bills when cashierCanCancel is false
     await page.locator("nav").getByRole("link", { name: "Sales History" }).click();
-    await page.getByText("INV-000001").click();
+    await page.getByRole("cell", { name: "INV-000001" }).click();
     const billDialog = page.getByRole("dialog", { name: "INV-000001" });
     await expect(billDialog.getByRole("button", { name: "Cancel bill" })).toHaveCount(0);
     await expect(billDialog.getByRole("button", { name: "Return items" })).toHaveCount(0);
