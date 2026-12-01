@@ -1,11 +1,11 @@
 // src/components/dashboard/Dashboard.jsx
 import React, { useEffect, useState, useCallback } from "react";
 import { Link } from "react-router-dom";
-import { IndianRupee, ShoppingBag, Package, TrendingUp, AlertTriangle, Clock, Wallet, Users, RefreshCw, Truck, Receipt, BarChart3, Check } from "lucide-react";
+import { Package, TrendingUp, AlertTriangle, Clock, Wallet, Users, RefreshCw, Truck, Receipt, BarChart3, Check } from "lucide-react";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { reportAPI } from "../../services/api";
 import { formatCurrency, formatDateTime, formatDate, formatQty, getErrorMessage, num, PAYMENT_LABELS, paymentColor, currencySymbol } from "../../utils/helpers";
-import { StatCard, PageLoader, Pill, EmptyState, Breadcrumbs } from "../shared/UI";
+import { PageLoader, Pill, EmptyState, Breadcrumbs } from "../shared/UI";
 import { useSettings } from "../../context/SettingsContext";
 
 const CustomTooltip = ({ active, payload, label }) => {

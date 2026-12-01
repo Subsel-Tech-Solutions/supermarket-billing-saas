@@ -6,7 +6,6 @@ import { getErrorMessage } from "../../utils/helpers";
 import { Spinner, Modal } from "../shared/UI";
 import {
   isProductImportFileTooLarge,
-  MAX_PRODUCT_IMPORT_FILE_SIZE,
   MAX_PRODUCT_IMPORT_FILE_SIZE_MB,
   parseProductCsv,
   parseProductSpreadsheet,

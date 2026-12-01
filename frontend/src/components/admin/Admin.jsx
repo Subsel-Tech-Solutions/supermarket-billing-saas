@@ -16,8 +16,6 @@ import {
   Save,
   Trash2,
   Key,
-  TrendingUp,
-  TrendingDown,
   CreditCard,
   IndianRupee,
   ArrowRight,
@@ -155,54 +153,7 @@ export default function Admin() {
    Dashboard
    ══════════════════════════════════════════════════════════════════════════════ */
 
-const STATUS_TONE = { active: "success", trial: "warning", expired: "danger", inactive: "neutral" };
 const STATUS_LABEL = { active: "Active", trial: "Trial", expired: "Expired", inactive: "Inactive" };
-
-function Delta({ value }) {
-  if (value === null || value === undefined) return null;
-  const up = value >= 0;
-  const Icon = up ? TrendingUp : TrendingDown;
-  return (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: 4, color: up ? "var(--success)" : "var(--danger)", fontSize: 12.5, fontWeight: 600 }}>
-      <Icon size={13} />
-      {up ? "+" : ""}
-      {value}%
-    </span>
-  );
-}
-
-function MetricCard({ icon: Icon, tint, label, value, delta }) {
-  return (
-    <div className="stat-card admin-stat-card fade-in" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-      <div
-        style={{
-          width: 44,
-          height: 44,
-          borderRadius: 12,
-          background: `rgba(${tint}, 0.14)`,
-          display: "grid",
-          placeItems: "center",
-          flexShrink: 0,
-        }}
-      >
-        <Icon size={20} style={{ color: `rgb(${tint})` }} />
-      </div>
-      <div>
-        <p style={{ fontSize: 12.5, color: "var(--text-secondary)", fontWeight: 500 }}>{label}</p>
-        {/* Fluid so a long revenue figure shrinks to fit the card instead of overflowing */}
-        <p className="tabular" style={{ fontSize: "clamp(20px, 2.1vw + 12px, 28px)", fontWeight: 700, color: "var(--text-primary)", lineHeight: 1.15, marginTop: 2 }}>
-          {value}
-        </p>
-      </div>
-      {delta !== undefined && (
-        <p style={{ fontSize: 12, color: "var(--text-muted)", display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-          <Delta value={delta} />
-          vs last month
-        </p>
-      )}
-    </div>
-  );
-}
 
 function Panel({ title, action, children, pad = false }) {
   return (
