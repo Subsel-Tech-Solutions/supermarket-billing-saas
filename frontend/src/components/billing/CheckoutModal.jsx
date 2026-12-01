@@ -1,6 +1,6 @@
 import React from "react";
 import { CheckCircle, WifiOff } from "lucide-react";
-import { amountToWords, currencySymbol, formatCurrency, num, PAYMENT_LABELS } from "../../utils/helpers";
+import { amountToWords, blockNonNumericKeys, currencySymbol, formatCurrency, num, numericOnly, PAYMENT_LABELS } from "../../utils/helpers";
 import { FormField, Modal, Spinner } from "../shared/UI";
 
 export default function CheckoutModal({
@@ -50,8 +50,33 @@ export default function CheckoutModal({
         {canDiscount && (
           <FormField label="Bill discount">
             <div style={{ display: "flex", gap: 8 }}>
-              <input type="number" min="0" className="input-field" value={checkout.discountValue} onChange={(e) => setCheckout({ ...checkout, discountValue: e.target.value })} placeholder="0" style={{ flex: 1 }} />
-              <select className="input-field" style={{ width: 90 }} value={checkout.discountType} onChange={(e) => setCheckout({ ...checkout, discountType: e.target.value })}>
+              <input
+                type="number"
+                min="0"
+                max={checkout.discountType === "percent" ? 100 : undefined}
+                className="input-field"
+                value={checkout.discountValue}
+                onKeyDown={blockNonNumericKeys(true)}
+                onChange={(e) => {
+                  const value = numericOnly(e.target.value, true);
+                  setCheckout({
+                    ...checkout,
+                    discountValue: checkout.discountType === "percent" ? String(Math.min(100, num(value))) : value,
+                  });
+                }}
+                placeholder="0"
+                style={{ flex: 1 }}
+              />
+              <select
+                className="input-field"
+                style={{ width: 90 }}
+                value={checkout.discountType}
+                onChange={(e) => setCheckout({
+                  ...checkout,
+                  discountType: e.target.value,
+                  discountValue: e.target.value === "percent" ? String(Math.min(100, num(checkout.discountValue))) : checkout.discountValue,
+                })}
+              >
                 <option value="amount">{currencySymbol()}</option>
                 <option value="percent">%</option>
               </select>
@@ -62,8 +87,25 @@ export default function CheckoutModal({
         {settings.loyaltyEnabled && customer && num(customer.loyaltyPoints) >= num(settings.loyaltyMinRedeem) && (
           <FormField label={`Redeem points (has ${num(customer.loyaltyPoints)}, 1 pt = ${formatCurrency(settings.loyaltyPointValue)})`}>
             <div style={{ display: "flex", gap: 8 }}>
-              <input type="number" min="0" max={num(customer.loyaltyPoints)} className="input-field" value={checkout.redeemPoints} onChange={(e) => setCheckout({ ...checkout, redeemPoints: e.target.value })} style={{ flex: 1 }} />
-              <button className="btn-ghost" onClick={() => setCheckout({ ...checkout, redeemPoints: String(Math.floor(num(customer.loyaltyPoints))) })}>Use all</button>
+              <input
+                type="number"
+                min="0"
+                max={num(customer.loyaltyPoints)}
+                className="input-field"
+                value={checkout.redeemPoints}
+                onKeyDown={blockNonNumericKeys(false)}
+                onChange={(e) => {
+                  const raw = numericOnly(e.target.value, false);
+                  if (!raw) {
+                    setCheckout({ ...checkout, redeemPoints: "" });
+                    return;
+                  }
+                  const points = Math.floor(num(raw));
+                  setCheckout({ ...checkout, redeemPoints: String(Math.min(points, Math.floor(num(customer.loyaltyPoints)))) });
+                }}
+                style={{ flex: 1 }}
+              />
+              <button type="button" className="btn-ghost" onClick={() => setCheckout({ ...checkout, redeemPoints: String(Math.floor(num(customer.loyaltyPoints))) })}>Use all</button>
             </div>
           </FormField>
         )}
@@ -75,8 +117,9 @@ export default function CheckoutModal({
               return (
                 <button
                   key={method}
+                  type="button"
                   className="checkout-payment-choice"
-                  onClick={() => setCheckout({ ...checkout, split: false, method, tendered: "" })}
+                  onClick={() => setCheckout({ ...checkout, split: false, method, tendered: "", acceptDue: false })}
                   style={{
                     padding: "9px 4px",
                     borderRadius: 9,
@@ -93,8 +136,9 @@ export default function CheckoutModal({
               );
             })}
             <button
+              type="button"
               className="checkout-payment-choice"
-              onClick={() => setCheckout({ ...checkout, split: true, payments: {} })}
+              onClick={() => setCheckout({ ...checkout, split: true, payments: {}, acceptDue: false })}
               style={{
                 padding: "9px 4px",
                 borderRadius: 9,
@@ -118,13 +162,14 @@ export default function CheckoutModal({
               min="0"
               className="input-field"
               value={checkout.tendered}
-              onChange={(e) => setCheckout({ ...checkout, tendered: e.target.value })}
               onKeyDown={(e) => {
+                blockNonNumericKeys(true)(e);
                 if (e.key === "Enter" && !submitting) {
                   e.preventDefault();
                   submitBill();
                 }
               }}
+              onChange={(e) => setCheckout({ ...checkout, tendered: numericOnly(e.target.value, true) })}
               placeholder={calc.totalAmount.toFixed(2)}
               inputMode="decimal"
               autoFocus
@@ -151,7 +196,8 @@ export default function CheckoutModal({
                   min="0"
                   className="input-field"
                   value={checkout.payments[method] || ""}
-                  onChange={(e) => setCheckout({ ...checkout, payments: { ...checkout.payments, [method]: e.target.value } })}
+                  onKeyDown={blockNonNumericKeys(true)}
+                  onChange={(e) => setCheckout({ ...checkout, payments: { ...checkout.payments, [method]: numericOnly(e.target.value, true) } })}
                 />
               </FormField>
             ))}
