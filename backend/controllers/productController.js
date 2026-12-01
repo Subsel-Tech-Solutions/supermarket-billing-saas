@@ -207,24 +207,24 @@ const createProduct = asyncHandler(async (req, res) => {
 // PUT /api/products/:id
 const updateProduct = asyncHandler(async (req, res) => {
   const db = req.db;
-  const product = await db.Product.findByPk(req.params.id);
-  if (!product) throw new HttpError(404, "Product not found");
-  const data = productFields(req.body || {}, true);
-  if (data.name === null) throw new HttpError(400, "Product name is required");
-  if (!product.isActive && data.isActive === true) await assertProductLimit(req);
-  assertQuantity(req.body.quantity, "Stock");
-  assertQuantity(req.body.reorderLevel, "Reorder level");
-  if (data.barcode !== undefined) await assertBarcodeFree(db, data.barcode, product.id);
-  const targetPrice = data.price !== undefined ? data.price : Number(product.price);
-  const targetMrp = data.mrp !== undefined ? data.mrp : product.mrp;
-  assertPriceWithinMrp(targetPrice, targetMrp, data.name || product.name);
-
-  const oldPrice = Number(product.price);
-  const oldMrp = product.mrp !== null && product.mrp !== undefined ? Number(product.mrp) : null;
-  const oldCostPrice = product.costPrice !== null && product.costPrice !== undefined ? Number(product.costPrice) : null;
-
   const t = await req.tenant.sequelize.transaction();
   try {
+    const product = await db.Product.findByPk(req.params.id, { transaction: t, lock: t.LOCK.UPDATE });
+    if (!product) throw new HttpError(404, "Product not found");
+    const data = productFields(req.body || {}, true);
+    if (data.name === null) throw new HttpError(400, "Product name is required");
+    if (!product.isActive && data.isActive === true) await assertProductLimit(req);
+    assertQuantity(req.body.quantity, "Stock");
+    assertQuantity(req.body.reorderLevel, "Reorder level");
+    if (data.barcode !== undefined) await assertBarcodeFree(db, data.barcode, product.id);
+    const targetPrice = data.price !== undefined ? data.price : Number(product.price);
+    const targetMrp = data.mrp !== undefined ? data.mrp : product.mrp;
+    assertPriceWithinMrp(targetPrice, targetMrp, data.name || product.name);
+
+    const oldPrice = Number(product.price);
+    const oldMrp = product.mrp !== null && product.mrp !== undefined ? Number(product.mrp) : null;
+    const oldCostPrice = product.costPrice !== null && product.costPrice !== undefined ? Number(product.costPrice) : null;
+
     await product.update(data, { transaction: t });
     if (req.body.quantity !== undefined && req.body.quantity !== "") {
       const target = round3(num(req.body.quantity));
@@ -255,7 +255,7 @@ const updateProduct = asyncHandler(async (req, res) => {
 
     res.json({ success: true, message: "Product updated successfully", data: { product } });
   } catch (err) {
-    await t.rollback();
+    if (!t.finished) await t.rollback();
     throw err;
   }
 });
@@ -437,7 +437,7 @@ const bulkImport = asyncHandler(async (req, res) => {
     const attemptedRows = [];
     try {
       t = await req.tenant.sequelize.transaction();
-      const matches = await db.Product.findAll({ where: { [Op.or]: where }, transaction: t });
+      const matches = await db.Product.findAll({ where: { [Op.or]: where }, transaction: t, lock: t.LOCK.UPDATE });
       const byBarcode = new Map();
       const byName = new Map();
       const indexProduct = (map, key, product, prepend = false) => {

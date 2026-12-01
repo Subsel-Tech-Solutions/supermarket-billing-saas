@@ -26,26 +26,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,500;1,9..144,300&family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 
-    <style>
-      /* Paint the stored theme before React mounts so the till does not flash the wrong
-         colour scheme on every reload. Mirrors applyTheme() in src/utils/theme.js. */
-      html { background: #f4f0e7; }
-      html[data-theme="dark"] { background: #15130f; }
-    </style>
-    <script>
-      (function () {
-        try {
-          var t = JSON.parse(localStorage.getItem("theme") || "null");
-          var mode = t && t.themeMode;
-          if (mode === "system" || !mode) {
-            mode = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-          }
-          document.documentElement.setAttribute("data-theme", mode === "dark" ? "dark" : "light");
-        } catch (e) {
-          document.documentElement.setAttribute("data-theme", "light");
-        }
-      })();
-    </script>
+    <script src="%PUBLIC_URL%/theme-bootstrap.js"></script>
   </head>
   <body>
     <noscript>

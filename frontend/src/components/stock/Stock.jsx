@@ -1085,31 +1085,33 @@ export default function Stock() {
       .join("");
 
     const win = window.open("", "_blank");
+    win.addEventListener(
+      "load",
+      () => {
+        win.document.querySelectorAll(".barcode-svg").forEach((el) => {
+          try {
+            win.JsBarcode(el, el.getAttribute("data-barcode"), {
+              format: "CODE128",
+              width: 1.2,
+              height: 36,
+              displayValue: true,
+              fontSize: 9,
+              textMargin: 2,
+              margin: 2,
+            });
+          } catch (error) {
+            console.error("Could not render a barcode label:", error);
+          }
+        });
+        win.setTimeout(() => win.print(), 600);
+      },
+      { once: true },
+    );
     win.document.write(`<!DOCTYPE html><html><head><title>Labels</title>
       <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js"></script>
-      <style>
-        *{margin:0;padding:0;box-sizing:border-box;}
-        body{font-family:Helvetica,Arial,sans-serif;background:#fff;}
-        .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:4mm;padding:8mm;}
-        .label-card{border:1px solid #ccc;border-radius:4px;padding:6px 8px;display:flex;flex-direction:column;align-items:stretch;gap:2px;break-inside:avoid;width:100%;box-sizing:border-box;}
-        .product-name{font-size:9px;font-weight:600;text-align:center;word-break:break-word;}
-        .barcode-svg{width:100%;height:auto;max-height:45px;}
-        .price-row{display:flex;justify-content:space-between;align-items:center;width:100%;}
-        .mrp{font-weight:800;font-size:13px;color:#888;position:relative;display:inline-block;}
-        .mrp::after{content:"";position:absolute;top:50%;left:-5%;width:110%;border-top:1.5px solid #000;transform:rotate(-20deg);transform-origin:center;}
-        .price{font-weight:800;font-size:13px;color:#bf9c5a;}
-        @media print{body{margin:0;}}
-      </style>
-    </head><body>
+      <link rel="stylesheet" href="/print.css">
+    </head><body class="label-print">
       <div class="grid">${allLabels}</div>
-      <script>
-        window.onload = function() {
-          document.querySelectorAll('.barcode-svg').forEach(function(el) {
-            try { JsBarcode(el, el.getAttribute('data-barcode'), {format:"CODE128",width:1.2,height:36,displayValue:true,fontSize:9,textMargin:2,margin:2}); } catch(e){}
-          });
-          setTimeout(function(){ window.print(); }, 600);
-        };
-      </script>
     </body></html>`);
     win.document.close();
   };

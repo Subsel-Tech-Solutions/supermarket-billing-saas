@@ -46,6 +46,7 @@ services:
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       EMAIL_FROM: ${EMAIL_FROM:-}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      CSP_CONNECT_SRC: ${CSP_CONNECT_SRC:-}
     ports:
       - "5000:5000"
 
@@ -57,6 +58,8 @@ services:
     restart: unless-stopped
     depends_on:
       - backend
+    environment:
+      CSP_CONNECT_SRC: ${CSP_CONNECT_SRC:-}
     ports:
       - "3000:80"
 

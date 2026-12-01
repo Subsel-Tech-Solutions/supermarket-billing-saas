@@ -17,6 +17,11 @@ const MAX_CACHED_TENANTS = parseInt(process.env.MAX_CACHED_TENANTS || "20", 10);
 const SYNC_ALTER = process.env.DB_SYNC_ALTER === "true";
 const STOCK_CHECK_CONSTRAINT = "chk_products_quantity_nonnegative";
 const RETURN_CLIENT_REF_INDEX = "uq_returns_bill_client_ref";
+const RETURN_NUMBER_INDEX = "uq_returns_number";
+const DOCUMENT_NUMBER_INDEXES = [
+  { table: "bills", column: "bill_number", index: "uq_bills_number", label: "bill" },
+  { table: "purchases", column: "purchase_number", index: "uq_purchases_number", label: "purchase" },
+];
 
 const cache = new Map(); // dbName → { sequelize, models, ready: Promise, lastUsed }
 
@@ -134,6 +139,70 @@ const ensureReturnIdempotency = async (sequelize) => {
       if (!columnsAfterRace.length || columnsAfterRace[0].isNullable === "YES") throw error;
     }
   }
+
+  const [duplicateNumbers] = await sequelize.query(
+    "SELECT return_number FROM sale_returns GROUP BY return_number HAVING COUNT(*) > 1 LIMIT 1",
+  );
+  if (duplicateNumbers.length) {
+    throw new Error(
+      `Tenant database ${sequelize.config.database} has duplicate return numbers (${duplicateNumbers[0].return_number}); resolve the duplicate records before startup.`,
+    );
+  }
+
+  const findReturnNumberIndex = () =>
+    sequelize.query(
+      "SELECT NON_UNIQUE AS nonUnique, GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX SEPARATOR ',') AS indexColumns FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sale_returns' AND INDEX_NAME = :name GROUP BY INDEX_NAME, NON_UNIQUE",
+      { replacements: { name: RETURN_NUMBER_INDEX } },
+    );
+  const validReturnNumberIndex = (rows) =>
+    rows.length > 0 && Number(rows[0].nonUnique) === 0 && rows[0].indexColumns === "return_number";
+  const [returnNumberIndexes] = await findReturnNumberIndex();
+  if (returnNumberIndexes.length && !validReturnNumberIndex(returnNumberIndexes)) {
+    throw new Error(
+      `Tenant database ${sequelize.config.database} has an incompatible ${RETURN_NUMBER_INDEX} index on sale_returns.`,
+    );
+  }
+  if (!returnNumberIndexes.length) {
+    try {
+      await sequelize.query(`ALTER TABLE sale_returns ADD UNIQUE INDEX ${RETURN_NUMBER_INDEX} (return_number)`);
+    } catch (error) {
+      const [indexesAfterRace] = await findReturnNumberIndex();
+      if (!validReturnNumberIndex(indexesAfterRace)) throw error;
+    }
+  }
+};
+
+const ensureDocumentNumberIndexes = async (sequelize) => {
+  for (const { table, column, index, label } of DOCUMENT_NUMBER_INDEXES) {
+    const [duplicates] = await sequelize.query(
+      `SELECT \`${column}\` AS number FROM \`${table}\` GROUP BY \`${column}\` HAVING COUNT(*) > 1 LIMIT 1`,
+    );
+    if (duplicates.length) {
+      throw new Error(
+        `Tenant database ${sequelize.config.database} has duplicate ${label} numbers (${duplicates[0].number}); resolve the duplicate records before startup.`,
+      );
+    }
+
+    const findIndex = () =>
+      sequelize.query(
+        "SELECT NON_UNIQUE AS nonUnique, GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX SEPARATOR ',') AS indexColumns FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :table AND INDEX_NAME = :name GROUP BY INDEX_NAME, NON_UNIQUE",
+        { replacements: { table, name: index } },
+      );
+    const validIndex = (rows) =>
+      rows.length > 0 && Number(rows[0].nonUnique) === 0 && rows[0].indexColumns === column;
+    const [indexes] = await findIndex();
+    if (indexes.length && !validIndex(indexes)) {
+      throw new Error(`Tenant database ${sequelize.config.database} has an incompatible ${index} index on ${table}.`);
+    }
+    if (!indexes.length) {
+      try {
+        await sequelize.query(`ALTER TABLE \`${table}\` ADD UNIQUE INDEX \`${index}\` (\`${column}\`)`);
+      } catch (error) {
+        const [indexesAfterRace] = await findIndex();
+        if (!validIndex(indexesAfterRace)) throw error;
+      }
+    }
+  }
 };
 
 const buildEntry = (dbName, seed = {}) => {
@@ -146,6 +215,7 @@ const buildEntry = (dbName, seed = {}) => {
     await sequelize.authenticate();
     await ensureReturnIdempotency(sequelize);
     await sequelize.sync(SYNC_ALTER ? { alter: true } : {});
+    await ensureDocumentNumberIndexes(sequelize);
     await ensureReturnIdempotency(sequelize);
     await ensureNonnegativeProductStock(sequelize);
     // Make sure the single settings row exists
