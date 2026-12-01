@@ -42,8 +42,8 @@ export default function DayEnd() {
     // Printed through a hidden iframe, so a pop-up blocker cannot silently swallow the
     // day-closing slip the owner signs.
     const ok = printHtml(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Day closing ${escapeHtml(data.date)}</title>
-      <style>@page{size:80mm auto;margin:4mm}body{font-family:'Courier New',monospace;font-size:12px;width:76mm;margin:0 auto}table{width:100%;border-collapse:collapse}h2{text-align:center;font-family:Arial,sans-serif;font-size:16px}hr{border:0;border-top:1px dashed #000;margin:6px 0}</style>
-      </head><body>
+      <link rel="stylesheet" href="/print.css">
+      </head><body class="day-close-print">
       <h2>${escapeHtml(settings.businessName)}</h2><div style="text-align:center">Day closing — ${escapeHtml(formatDate(data.date))}</div><hr>
       <table>${row("Bills", data.sales.bills)}${row("Net sales", formatCurrency(data.sales.revenue))}${row("Cancelled bills", data.cancelledBills)}</table><hr>
       <table>${data.payments.map((p) => row(PAYMENT_LABELS[p.method] || p.method, formatCurrency(p.amount))).join("")}</table><hr>

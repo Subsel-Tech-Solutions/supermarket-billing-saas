@@ -156,6 +156,7 @@ const BarcodeScanner = ({ onScan, onError, active = true, height = 320 }) => {
 
   return (
     <div
+      className="barcode-scanner"
       style={{
         position: "relative",
         width: "100%",
@@ -185,6 +186,7 @@ const BarcodeScanner = ({ onScan, onError, active = true, height = 320 }) => {
       {!useNative && (
         <div
           id={regionId}
+          className="barcode-scanner-camera"
           style={{
             width: "100%",
             height: "100%",
@@ -400,13 +402,6 @@ const BarcodeScanner = ({ onScan, onError, active = true, height = 320 }) => {
         </div>
       )}
 
-      <style>{`
-        #${regionId} video { object-fit:cover!important; width:100%!important; height:100%!important; }
-        #${regionId} canvas, #${regionId} img { display:none!important; }
-        @keyframes scanline { 0%{top:8%;opacity:.7} 50%{top:88%;opacity:1} 100%{top:8%;opacity:.7} }
-        @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
-        @keyframes spin { to{transform:rotate(360deg)} }
-      `}</style>
     </div>
   );
 };

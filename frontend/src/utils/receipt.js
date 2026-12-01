@@ -13,8 +13,7 @@ const safeLogo = (logo) => {
 
 export const buildReceiptHtml = (bill, s = {}) => {
   const sym = s.currencySymbol || "₹";
-  const width = s.receiptFormat === "thermal58" ? "58mm" : s.receiptFormat === "a4" ? "190mm" : "80mm";
-  const fs = s.receiptFormat === "thermal58" ? 10 : 12;
+  const printSize = s.receiptFormat === "thermal58" ? "58" : s.receiptFormat === "a4" ? "a4" : "80";
   const addr = [s.address, s.city, s.state, s.pincode].filter(Boolean).join(", ");
   let savings = 0;
   const rows = (bill.items || [])
@@ -41,21 +40,7 @@ export const buildReceiptHtml = (bill, s = {}) => {
   });
 
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${e(bill.billNumber)}</title>
-<style>
-  @page { size: ${s.receiptFormat === "a4" ? "A4" : `${width} auto`}; margin: 4mm; }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: 'Courier New', monospace; font-size: ${fs}px; color: #000; width: ${width}; margin: 0 auto; padding: 4px; }
-  .c { text-align: center; } .r { text-align: right; } .b { font-weight: bold; }
-  h1 { font-size: ${fs + 6}px; text-align: center; font-family: Arial, sans-serif; }
-  .hr { border-top: 1px dashed #000; margin: 5px 0; }
-  table { width: 100%; border-collapse: collapse; }
-  td { padding: 1px 0; vertical-align: top; }
-  .name { font-weight: bold; padding-top: 3px; }
-  .sub { font-weight: normal; font-size: ${fs - 2}px; }
-  .total td { font-size: ${fs + 4}px; font-weight: bold; padding: 3px 0; }
-  img { max-width: 60px; max-height: 60px; display: block; margin: 0 auto 4px; }
-  .muted { font-size: ${fs - 1}px; }
-</style></head><body>
+<link rel="stylesheet" href="/print.css"></head><body class="receipt-print receipt-print-${printSize}">
   ${s.showLogoOnReceipt && safeLogo(s.logo) ? `<img src="${safeLogo(s.logo)}" alt="">` : ""}
   <h1>${e(s.businessName || "Invoice")}</h1>
   ${s.receiptHeader ? `<div class="c">${e(s.receiptHeader)}</div>` : ""}

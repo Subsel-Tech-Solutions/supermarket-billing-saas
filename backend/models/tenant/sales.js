@@ -147,6 +147,7 @@ module.exports = (sequelize) => {
     {
       tableName: "sale_returns",
       indexes: [
+        { name: "uq_returns_number", unique: true, fields: ["return_number"] },
         { name: "ix_returns_bill", fields: ["bill_id"] },
         { name: "uq_returns_bill_client_ref", unique: true, fields: ["bill_id", "client_ref"] },
       ],

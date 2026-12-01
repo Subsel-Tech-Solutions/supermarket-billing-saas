@@ -2,11 +2,44 @@
 const { createHash } = require("crypto");
 const { sequelize } = require("../config/database");
 
-/**
- * Conservative security headers. No CSP by default because the React build uses
- * inline styles everywhere; set CSP_ENABLED=true once you have reviewed it.
- */
+const buildContentSecurityPolicy = (env = process.env) => {
+  const connectSources = String(env.CSP_CONNECT_SRC || "")
+    .split(/[,\s]+/)
+    .filter(Boolean)
+    .map((source) => {
+      let url;
+      try {
+        url = new URL(source);
+      } catch {
+        throw new Error(`Invalid CSP_CONNECT_SRC origin: ${source}`);
+      }
+      if (!["http:", "https:"].includes(url.protocol) || url.origin !== source) {
+        throw new Error(`CSP_CONNECT_SRC must contain exact HTTP(S) origins: ${source}`);
+      }
+      return url.origin;
+    });
+
+  return [
+    "default-src 'self'",
+    "base-uri 'self'",
+    "object-src 'none'",
+    "frame-ancestors 'self'",
+    "form-action 'self'",
+    "script-src 'self' https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "style-src-elem 'self' https://fonts.googleapis.com",
+    "style-src-attr 'unsafe-inline'",
+    "font-src 'self' data: https://fonts.gstatic.com",
+    "img-src 'self' data: blob:",
+    `connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com ${connectSources.join(" ")}`.trim(),
+    "worker-src 'self' blob:",
+    "frame-src 'self' blob:",
+    "manifest-src 'self'",
+  ].join("; ");
+};
+
 const securityHeaders = (req, res, next) => {
+  res.setHeader("Content-Security-Policy", buildContentSecurityPolicy());
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "SAMEORIGIN");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
@@ -131,6 +164,7 @@ const apiLimiter = rateLimit({
 const resetRateLimits = () => sequelize.query("DELETE FROM rate_limit_buckets");
 
 module.exports = {
+  buildContentSecurityPolicy,
   securityHeaders,
   rateLimit,
   loginLimiter,

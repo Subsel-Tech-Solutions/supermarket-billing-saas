@@ -1,0 +1,221 @@
+:root {
+  color-scheme: light dark;
+}
+
+@page receipt-80 {
+  size: 80mm auto;
+  margin: 4mm;
+}
+
+@page receipt-58 {
+  size: 58mm auto;
+  margin: 4mm;
+}
+
+@page receipt-a4 {
+  size: A4;
+  margin: 4mm;
+}
+
+@page day-close {
+  size: 80mm auto;
+  margin: 4mm;
+}
+
+body.receipt-print {
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: 4px;
+  color: #000;
+  font-family: "Courier New", monospace;
+}
+
+body.receipt-print *,
+body.day-close-print * {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body.receipt-print-80 {
+  page: receipt-80;
+  width: 80mm;
+  font-size: 12px;
+}
+
+body.receipt-print-58 {
+  page: receipt-58;
+  width: 58mm;
+  font-size: 10px;
+}
+
+body.receipt-print-a4 {
+  page: receipt-a4;
+  width: 190mm;
+  font-size: 12px;
+}
+
+.receipt-print .c { text-align: center; }
+.receipt-print .r { text-align: right; }
+.receipt-print .b { font-weight: bold; }
+.receipt-print h1 { font-size: 18px; text-align: center; font-family: Arial, sans-serif; }
+.receipt-print-58 h1 { font-size: 16px; }
+.receipt-print .hr { border-top: 1px dashed #000; margin: 5px 0; }
+.receipt-print table { width: 100%; border-collapse: collapse; }
+.receipt-print td { padding: 1px 0; vertical-align: top; }
+.receipt-print .name { font-weight: bold; padding-top: 3px; }
+.receipt-print .sub { font-weight: normal; font-size: 10px; }
+.receipt-print-58 .sub { font-size: 8px; }
+.receipt-print .total td { font-size: 16px; font-weight: bold; padding: 3px 0; }
+.receipt-print-58 .total td { font-size: 14px; }
+.receipt-print img { max-width: 60px; max-height: 60px; display: block; margin: 0 auto 4px; }
+.receipt-print .muted { font-size: 11px; }
+.receipt-print-58 .muted { font-size: 9px; }
+
+body.day-close-print {
+  page: day-close;
+  width: 76mm;
+  margin: 0 auto;
+  color: #000;
+  font-family: "Courier New", monospace;
+  font-size: 12px;
+}
+
+.day-close-print table { width: 100%; border-collapse: collapse; }
+.day-close-print h2 { text-align: center; font-family: Arial, sans-serif; font-size: 16px; }
+.day-close-print hr { border: 0; border-top: 1px dashed #000; margin: 6px 0; }
+
+body.invoice-loading {
+  margin: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  font-family: Outfit, -apple-system, "Segoe UI", sans-serif;
+  background: #fffdf8;
+  color: #1b1813;
+}
+
+@media (prefers-color-scheme: dark) {
+  body.invoice-loading {
+    background: #1e1b16;
+    color: #f4f0e7;
+  }
+}
+
+.invoice-loading .ring {
+  width: 34px;
+  height: 34px;
+  border: 3px solid rgba(128, 128, 128, 0.25);
+  border-top-color: #bf9c5a;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.invoice-loading p {
+  margin: 0;
+  font-size: 14px;
+}
+
+.invoice-loading small {
+  opacity: 0.6;
+  font-size: 12px;
+  max-width: 300px;
+  text-align: center;
+  line-height: 1.5;
+}
+
+.label-print * {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+.label-print {
+  font-family: Helvetica, Arial, sans-serif;
+  background: #fff;
+}
+
+.label-print .grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4mm;
+  padding: 8mm;
+}
+
+.label-print .label-card {
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  break-inside: avoid;
+  page-break-inside: avoid;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.label-print .product-name {
+  font-size: 9px;
+  font-weight: 600;
+  text-align: center;
+  word-break: break-word;
+}
+
+.label-print .barcode-svg,
+.label-print .barcode-area svg {
+  width: 100%;
+  height: auto;
+  max-height: 45px;
+}
+
+.label-print .price-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+}
+
+.label-print .mrp {
+  font-weight: 800;
+  font-size: 13px;
+  color: #888;
+  position: relative;
+  display: inline-block;
+}
+
+.label-print .mrp::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: -5%;
+  width: 110%;
+  border-top: 1.5px solid #000;
+  transform: rotate(-20deg);
+  transform-origin: center;
+}
+
+.label-print .price {
+  font-weight: 800;
+  font-size: 13px;
+  color: #bf9c5a;
+}
+
+@media print {
+  .label-print {
+    margin: 0;
+  }
+
+  .label-print .grid {
+    padding: 5mm;
+    gap: 3mm;
+  }
+}

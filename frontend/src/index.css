@@ -53,6 +53,7 @@
 }
 
 :root[data-theme="dark"] {
+  background: #15130f;
   --bg: #15130f;
   --bg-card: #1e1b16;
   --bg-sunken: #29251e;
@@ -86,6 +87,7 @@
   }
   html {
     font-size: 15px;
+    background: #f4f0e7;
     /* Stops iOS from inflating text in landscape */
     -webkit-text-size-adjust: 100%;
   }
@@ -131,6 +133,70 @@
     background: var(--accent-light);
     color: var(--accent-dark);
   }
+}
+
+@media print {
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body.print-labels-page * {
+    visibility: hidden !important;
+  }
+
+  body.print-labels-page #label-print-area,
+  body.print-labels-page #label-print-area * {
+    visibility: visible !important;
+  }
+
+  body.print-labels-page #label-print-area {
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    width: 100% !important;
+    padding: 8mm !important;
+    display: grid !important;
+    grid-template-columns: repeat(4, 1fr) !important;
+    gap: 6mm !important;
+  }
+
+  body.print-labels-page .no-print {
+    display: none !important;
+  }
+
+  body.print-labels-page .label-card {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    box-shadow: none !important;
+    border: 1px solid #ddd !important;
+  }
+}
+
+.barcode-scanner-camera video {
+  object-fit: cover !important;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.barcode-scanner-camera canvas,
+.barcode-scanner-camera img {
+  display: none !important;
+}
+
+@keyframes scanline {
+  0% { top: 8%; opacity: 0.7; }
+  50% { top: 88%; opacity: 1; }
+  100% { top: 8%; opacity: 0.7; }
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
 }
 
 @layer components {

@@ -206,6 +206,11 @@ export default function BarcodeGenerator() {
   const [savedBarcodes, setSavedBarcodes] = useState(new Set());
   const [saving, setSaving] = useState(false);
 
+  useEffect(() => {
+    document.body.classList.add("print-labels-page");
+    return () => document.body.classList.remove("print-labels-page");
+  }, []);
+
   const handleSaveToStock = async () => {
     if (!form.name) {
       toast.error("Product name required");
@@ -307,23 +312,15 @@ export default function BarcodeGenerator() {
       .join("");
 
     const printWindow = window.open("", "_blank");
+    printWindow.addEventListener(
+      "load",
+      () => window.setTimeout(() => printWindow.print(), 500),
+      { once: true },
+    );
     printWindow.document.write(`<!DOCTYPE html><html><head><title>Labels</title>
-      <style>
-        *{margin:0;padding:0;box-sizing:border-box;}
-        body{font-family:Helvetica,Arial,sans-serif;background:#fff;}
-        .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:4mm;padding:8mm;}
-        .label-card{border:1px solid #ccc;border-radius:4px;padding:6px 8px;display:flex;flex-direction:column;align-items:stretch;gap:2px;break-inside:avoid;page-break-inside:avoid;width:100%;box-sizing:border-box;}
-        .product-name{font-size:9px;font-weight:600;text-align:center;word-break:break-word;}
-        .barcode-area svg{width:100%;height:auto;max-height:45px;}
-        .price-row{display:flex;justify-content:space-between;align-items:center;width:100%;}
-        .mrp{font-weight:800;font-size:13px;color:#888;position:relative;display:inline-block;}
-        .mrp::after{content:"";position:absolute;top:50%;left:-5%;width:110%;border-top:1.5px solid #000;transform:rotate(-20deg);transform-origin:center;}
-        .price{font-weight:800;font-size:13px;color:#bf9c5a;}
-        @media print{body{margin:0;} .grid{padding:5mm;gap:3mm;}}
-      </style>
-    </head><body>
+      <link rel="stylesheet" href="/print.css">
+    </head><body class="label-print">
       <div class="grid">${labelHTML}</div>
-      <script>window.onload=function(){setTimeout(function(){window.print();},500);};</script>
     </body></html>`);
     printWindow.document.close();
   };
@@ -331,19 +328,9 @@ export default function BarcodeGenerator() {
   return (
     <div
       style={{ maxWidth: 1280, margin: "0 auto" }}
-      className="fade-in page-content"
+      className="fade-in page-content label-generator-page"
     >
       <Breadcrumbs />
-      <style>{`
-        @media print {
-          * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-          body * { visibility: hidden !important; }
-          #label-print-area, #label-print-area * { visibility: visible !important; }
-          #label-print-area { position: absolute !important; top: 0 !important; left: 0 !important; width: 100% !important; padding: 8mm !important; display: grid !important; grid-template-columns: repeat(4, 1fr) !important; gap: 6mm !important; }
-          .no-print { display: none !important; }
-          .label-card { break-inside: avoid !important; page-break-inside: avoid !important; box-shadow: none !important; border: 1px solid #ddd !important; }
-        }
-      `}</style>
 
       <div
         style={{
