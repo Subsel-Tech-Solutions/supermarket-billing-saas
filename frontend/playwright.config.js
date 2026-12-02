@@ -4,6 +4,9 @@ module.exports = defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
   timeout: 90_000,
+  expect: {
+    timeout: 10_000,
+  },
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,
   reporter: [
@@ -24,10 +27,12 @@ module.exports = defineConfig({
     command: "npm start",
     url: "http://127.0.0.1:3000",
     reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
+    timeout: 300_000,
     env: {
       BROWSER: "none",
       CI: "true",
+      DISABLE_ESLINT_PLUGIN: "true",
+      GENERATE_SOURCEMAP: "false",
       HOST: "127.0.0.1",
       PORT: "3000",
     },

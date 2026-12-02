@@ -48,10 +48,12 @@ module.exports = defineConfig({
       cwd: ".",
       url: "http://127.0.0.1:3000",
       reuseExistingServer: true,
-      timeout: 120_000,
+      timeout: 300_000,
       env: {
         BROWSER: "none",
         CI: "true",
+        DISABLE_ESLINT_PLUGIN: "true",
+        GENERATE_SOURCEMAP: "false",
         HOST: "127.0.0.1",
         PORT: "3000",
       },

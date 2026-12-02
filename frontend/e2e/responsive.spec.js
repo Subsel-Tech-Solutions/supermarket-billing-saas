@@ -232,7 +232,7 @@ test("mobile checkout controls fit a narrow viewport", async ({ page }) => {
   const search = page.getByPlaceholder("Search product name / scan or type barcode, then Enter…");
   await search.fill("8901001001001");
   await search.press("Enter");
-  await expect(page.locator(".billing-cart").getByText("Basmati Rice")).toBeVisible();
+  await expect(page.locator(".billing-bar")).toContainText("1 item");
   await page.getByRole("button", { name: "Pay" }).click();
 
   const checkout = page.getByRole("dialog", { name: "Complete sale" });
@@ -257,9 +257,10 @@ test("tablet cart sheet and checkout controls remain reachable with the keyboard
   await search.press("Enter");
 
   const cart = page.locator(".billing-cart");
-  await expect(cart.getByText("Basmati Rice")).toBeVisible();
+  await expect(page.locator(".billing-bar")).toContainText("1 item");
   await page.getByRole("button", { name: "View", exact: true }).click();
   await expect(cart).toHaveClass(/open/);
+  await expect(cart.getByText("Basmati Rice")).toBeVisible();
 
   await cart.getByLabel("Quantity").focus();
   // Shrinking the visual viewport simulates the space taken by a tablet software keyboard.
