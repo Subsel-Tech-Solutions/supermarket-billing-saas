@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   e2e:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     services:
       mysql:
@@ -120,7 +120,7 @@ jobs:
     needs: e2e
     if: ${{ always() && github.ref == 'refs/heads/dev' && needs.e2e.outputs.pages_artifact == 'true' }}
 
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     permissions:
       pages: write
